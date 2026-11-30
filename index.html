@@ -254,8 +254,13 @@ $('ask').onclick=assistant;
 
 /* ---------- Modo ambiente / hub ---------- */
 let idleT;
-function showHub(){document.body.classList.add('hub');armIdle()}
-function showAmb(){document.body.classList.remove('hub');closeSheets()}
+// El botón Atrás de Android vuelve a las fotos (o cierra una hoja abierta)
+function showHub(){if(!document.body.classList.contains('hub')){try{history.pushState({hub:1},'')}catch(e){}}document.body.classList.add('hub');armIdle()}
+function showAmb(){if(document.body.classList.contains('hub')&&history.state&&history.state.hub){history.back();return}document.body.classList.remove('hub');closeSheets()}
+addEventListener('popstate',()=>{
+  if(document.querySelector('.sheet.open')){closeSheets();try{history.pushState({hub:1},'')}catch(e){}return}
+  document.body.classList.remove('hub');closeSheets();
+});
 function armIdle(){clearTimeout(idleT);idleT=setTimeout(()=>{if(!document.querySelector('.sheet.open'))showAmb()},Math.max(10,cfg.idle)*1000)}
 $('amb').addEventListener('click',showHub);
 $('bAmb').onclick=showAmb;
