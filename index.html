@@ -35,6 +35,18 @@ svg{display:block}
 .ph.port::before{display:block}
 .ph.on{opacity:1;z-index:2;transition:opacity 3.2s cubic-bezier(.45,0,.55,1)}
 .ph.prev{opacity:1;z-index:1}
+.ph.snap{transition:none}
+/* Hora, clima y reproductor siempre por encima de las fotos */
+.vig{z-index:3}.aclock,.achips{z-index:4}.anp{z-index:5}
+/* Origami: dos fotos verticales lado a lado que se despliegan como papel */
+.ph.multi::before,.ph.multi::after{display:none}
+.pns{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;perspective:1600px}
+.pn{position:relative;overflow:hidden;transform-origin:left center;backface-visibility:hidden;will-change:transform}
+.pn.r{transform-origin:right center}
+.pn i{position:absolute;inset:0;background:var(--img) center/cover}
+.pn b{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(0,0,0,.65),rgba(0,0,0,.1) 70%)}
+.pn.r b{background:linear-gradient(270deg,rgba(0,0,0,.65),rgba(0,0,0,.1) 70%)}
+.pn.l{box-shadow:inset -2px 0 0 rgba(0,0,0,.55)}.pn.r{box-shadow:inset 2px 0 0 rgba(0,0,0,.55)}
 .blur{position:absolute;inset:0;background:center/cover;filter:blur(48px) brightness(.55);transform:scale(1.25);opacity:0;transition:opacity 2s}
 .blur.on{opacity:1}
 .empty{position:absolute;inset:0;background:#06080c;overflow:hidden}
@@ -171,6 +183,7 @@ h2{font-weight:500;font-size:18px;margin:24px 0 12px;color:var(--soft)}
 .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 14px}
 .sheet h3{font-weight:400;font-size:28px;margin:4px 0 14px}
 label{display:block;color:var(--soft);font-size:15px;margin-top:14px}
+.chk{display:flex;align-items:center;gap:12px;color:var(--ink);font-size:16px;min-height:44px}.chk input{width:24px;height:24px;accent-color:var(--acc)}
 input[type=text],input[type=number],textarea{width:100%;font:16px var(--font);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:6px}
 textarea{min-height:130px;font-size:14px}
 .note{color:var(--soft);font-size:14px;margin:8px 0}
@@ -311,6 +324,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2"><button class="pill" id="bConnect">Conectar mi cuenta y traer mis listas</button></div>
   <h3 style="font-size:20px;margin:22px 0 0">General</h3>
   <label>Tu nombre (para el saludo)<input type="text" id="sName" maxlength="24"></label>
+  <label class="chk"><input type="checkbox" id="sOri"> Combinar fotos verticales de a dos (efecto origami)</label>
   <label>Segundos por foto<input type="number" id="sInt" min="5" max="600"></label>
   <label>Volver a las fotos tras (segundos sin tocar)<input type="number" id="sIdle" min="10" max="600"></label>
   <label>Modo noche de las<input type="number" id="sN1" min="0" max="23"></label>
@@ -331,7 +345,7 @@ YouTube | com.google.android.youtube | https://www.youtube.com
 Google Fotos | com.google.android.apps.photos | https://photos.google.com
 Calendario | com.google.android.calendar | https://calendar.google.com
 Spotify | com.spotify.music | https://open.spotify.com`;
-const cfg={name:LS.get('name','Rubén'),int:LS.get('int',20),idle:LS.get('idle',45),n1:LS.get('n1',22),n2:LS.get('n2',6),back:LS.get('mBack',0),apps:LS.get('apps',DEF_APPS)};
+const cfg={name:LS.get('name','Rubén'),int:LS.get('int',20),idle:LS.get('idle',45),n1:LS.get('n1',22),n2:LS.get('n2',6),back:LS.get('mBack',0),ori:LS.get('ori',true),apps:LS.get('apps',DEF_APPS)};
 let toastT;function toast(m){$('toast').textContent=m;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 
 /* ---------- Iconos ---------- */
@@ -444,14 +458,14 @@ function tone(url,cors){
     document.documentElement.style.setProperty('--h',Math.round(h));document.documentElement.style.setProperty('--s',s+'%');
   }catch(e){}};img.src=url;
 }
-let photos=[],urls=[],idx=-1,front='pa',slideT=null;
+let photos=[],urls=[],idx=-1,front='pa',slideT=null,slides=[];
 async function loadPhotos(){
   urls.forEach(URL.revokeObjectURL);photos=await all();urls=photos.map(p=>URL.createObjectURL(p.blob));
   for(let i=photos.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[photos[i],photos[j]]=[photos[j],photos[i]];[urls[i],urls[j]]=[urls[j],urls[i]]}
   $('empty').style.display=photos.length?'none':'block';
   $('phCount').textContent=photos.length?`${photos.length} ${photos.length===1?'foto guardada':'fotos guardadas'} en esta tablet`:'Aún no hay fotos. Toca "Agregar fotos" y elige las que quieras.';
   $('thumbs').innerHTML=photos.map((p,i)=>`<div style="background-image:url(${urls[i]})"><button data-id="${p.id}" aria-label="Quitar">×</button></div>`).join('');
-  idx=-1;clearInterval(slideT);next();slideT=setInterval(next,Math.max(5,cfg.int)*1000);
+  buildSlides();idx=-1;clearInterval(slideT);next();slideT=setInterval(next,Math.max(5,cfg.int)*1000);
 }
 // Movimientos suaves: acercar, alejar y paneos, uno distinto en cada foto
 const KB=[
@@ -460,22 +474,52 @@ const KB=[
   ['scale(1.04) translate(0,1.5%)','scale(1.12) translate(0,-1.5%)'],['scale(1.12) translate(-1.5%,-1%)','scale(1.03) translate(1%,1%)']];
 let kbLast=-1,prevT=null;
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Arma las "diapositivas": las horizontales solas y las verticales de a dos
+function buildSlides(){
+  const P=[],L=[];photos.forEach((p,i)=>(p.portrait?P:L).push(i));
+  const sl=L.map(i=>[i]);
+  if(cfg.ori){for(let i=0;i+1<P.length;i+=2)sl.push([P[i],P[i+1]]);if(P.length%2)sl.push([P[P.length-1]])}
+  else P.forEach(i=>sl.push([i]));
+  for(let i=sl.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[sl[i],sl[j]]=[sl[j],sl[i]]}
+  slides=sl;
+}
 function next(){
-  if(!photos.length)return;
-  idx=(idx+1)%photos.length;const back=front==='pa'?'pb':'pa',el=$(back),old=$(front),u=urls[idx],port=!!photos[idx].portrait;
+  if(!photos.length||!slides.length)return;
+  idx=(idx+1)%slides.length;const sl=slides[idx],back=front==='pa'?'pb':'pa',el=$(back),old=$(front),u=urls[sl[0]],port=!!photos[sl[0]].portrait;
+  if(sl.length===2)return nextPair(sl,el,old,back);
   // la anterior se queda quieta debajo (sigue su movimiento) mientras la nueva aparece encima
   clearTimeout(prevT);
   old.classList.remove('on');old.classList.add('prev');
-  el.getAnimations().forEach(a=>a.cancel());
-  el.classList.remove('on','prev');el.style.setProperty('--img',`url(${u})`);el.classList.toggle('port',port);
+  el.getAnimations({subtree:true}).forEach(a=>a.cancel());
+  el.innerHTML='';el.classList.remove('on','prev','multi','snap');el.style.setProperty('--img',`url(${u})`);el.classList.toggle('port',port);
   if(!calm){
     let k;do{k=Math.floor(Math.random()*KB.length)}while(k===kbLast&&KB.length>1);kbLast=k;
     const [a,b]=port?['scale(1)','scale(1.05)']:KB[k];
     el.animate([{transform:a},{transform:b}],{duration:(Math.max(5,cfg.int)+5)*1000,easing:'cubic-bezier(.3,0,.7,1)',fill:'forwards'});
   }
   void el.offsetWidth;el.classList.add('on');front=back;
-  prevT=setTimeout(()=>{old.classList.remove('prev');old.getAnimations().forEach(a=>a.cancel())},3600);
+  prevT=setTimeout(()=>{old.classList.remove('prev');old.getAnimations({subtree:true}).forEach(a=>a.cancel())},3600);
   document.documentElement.style.setProperty('--photo',`url(${u})`);if(!document.body.classList.contains('np'))tone(u);
+}
+function nextPair(sl,el,old,back){
+  const [a,b]=sl.map(i=>urls[i]),dur=(Math.max(5,cfg.int)+4)*1000;
+  clearTimeout(prevT);
+  old.classList.remove('on');old.classList.add('prev');
+  el.getAnimations({subtree:true}).forEach(x=>x.cancel());
+  el.classList.remove('on','prev','port');el.classList.add('multi','snap');
+  el.innerHTML=`<div class="pns"><div class="pn l" style="--img:url(${a})"><i></i><b></b></div><div class="pn r" style="--img:url(${b})"><i></i><b></b></div></div>`;
+  const [L,R]=el.querySelectorAll('.pn');
+  if(!calm){
+    const fold=(p,from,delay)=>{
+      p.animate([{transform:`rotateY(${from}deg)`,opacity:0},{transform:`rotateY(${from*.25}deg)`,opacity:1,offset:.55},{transform:'rotateY(0deg)',opacity:1}],{duration:1500,delay,easing:'cubic-bezier(.25,.8,.25,1)',fill:'backwards'});
+      p.querySelector('b').animate([{opacity:1},{opacity:.35,offset:.6},{opacity:0}],{duration:1700,delay,easing:'ease-out',fill:'both'});
+      p.querySelector('i').animate([{transform:'scale(1.02)'},{transform:'scale(1.09)'}],{duration:dur,delay,easing:'cubic-bezier(.3,0,.7,1)',fill:'both'});
+    };
+    fold(L,-92,0);fold(R,92,380);
+  }else el.querySelectorAll('.pn b').forEach(x=>x.style.opacity=0);
+  void el.offsetWidth;el.classList.add('on');front=back;
+  prevT=setTimeout(()=>{el.classList.remove('snap');old.classList.remove('prev');old.getAnimations({subtree:true}).forEach(x=>x.cancel())},2400);
+  document.documentElement.style.setProperty('--photo',`url(${a})`);if(!document.body.classList.contains('np'))tone(a);
 }
 $('addPh').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const fs=[...e.target.files];toast(`Procesando ${fs.length} fotos…`);for(const f of fs){const s=await shrink(f);if(s)await put(s)}e.target.value='';await loadPhotos();toast('Fotos agregadas')};
@@ -780,9 +824,9 @@ function stopT(){clearInterval(tInt);clearInterval(beep);beep=null;tEnd=0;$('tLe
 function openSheet(id){$(id).classList.add('open');clearTimeout(idleT)}
 function closeSheets(){document.querySelectorAll('.sheet.open').forEach(s=>s.classList.remove('open'));armIdle()}
 document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheets()}));
-$('bSet').onclick=()=>{drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
+$('bSet').onclick=()=>{drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
 $('sSave').onclick=()=>{
-  cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.apps=$('sApps').value.trim()||DEF_APPS;
+  cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.ori=$('sOri').checked;LS.set('ori',cfg.ori);cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.apps=$('sApps').value.trim()||DEF_APPS;
   gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
   LS.set('name',cfg.name);LS.set('int',cfg.int);LS.set('idle',cfg.idle);LS.set('n1',cfg.n1);LS.set('n2',cfg.n2);LS.set('apps',cfg.apps);
   renderApps();tick();loadPhotos();closeSheets();toast('Guardado');
