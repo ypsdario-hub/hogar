@@ -26,10 +26,15 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 svg{display:block}
 /* ---------- Ambiente (marco de fotos) ---------- */
 #amb{position:fixed;inset:0;transition:opacity .7s var(--ease),transform .9s var(--ease)}
-.ph{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;transition:opacity 2.4s ease}
-.ph.on{opacity:1;animation:pan 32s linear forwards}
-.ph.port{background-size:contain}
-@keyframes pan{from{transform:scale(1.04) translateX(-1%)}to{transform:scale(1.12) translateX(1%)}}
+/* Cada foto es una capa: disolvencia larga encima de la anterior + movimiento lento tipo Ken Burns */
+.ph{position:absolute;inset:0;opacity:0;z-index:0;will-change:opacity,transform}
+.ph::before,.ph::after{content:"";position:absolute}
+.ph::after{inset:0;background:var(--img) center/cover no-repeat}
+.ph.port::after{background-size:contain}
+.ph::before{inset:-12%;background:var(--img) center/cover;filter:blur(46px) brightness(.5) saturate(1.2);display:none}
+.ph.port::before{display:block}
+.ph.on{opacity:1;z-index:2;transition:opacity 3.2s cubic-bezier(.45,0,.55,1)}
+.ph.prev{opacity:1;z-index:1}
 .blur{position:absolute;inset:0;background:center/cover;filter:blur(48px) brightness(.55);transform:scale(1.25);opacity:0;transition:opacity 2s}
 .blur.on{opacity:1}
 .empty{position:absolute;inset:0;background:#06080c;overflow:hidden}
@@ -436,12 +441,28 @@ async function loadPhotos(){
   $('thumbs').innerHTML=photos.map((p,i)=>`<div style="background-image:url(${urls[i]})"><button data-id="${p.id}" aria-label="Quitar">×</button></div>`).join('');
   idx=-1;clearInterval(slideT);next();slideT=setInterval(next,Math.max(5,cfg.int)*1000);
 }
+// Movimientos suaves: acercar, alejar y paneos, uno distinto en cada foto
+const KB=[
+  ['scale(1.02)','scale(1.13)'],['scale(1.13)','scale(1.02)'],
+  ['scale(1.10) translate(-2.5%,0)','scale(1.10) translate(2.5%,0)'],['scale(1.10) translate(2.5%,0)','scale(1.10) translate(-2.5%,0)'],
+  ['scale(1.04) translate(0,1.5%)','scale(1.12) translate(0,-1.5%)'],['scale(1.12) translate(-1.5%,-1%)','scale(1.03) translate(1%,1%)']];
+let kbLast=-1,prevT=null;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function next(){
   if(!photos.length)return;
-  idx=(idx+1)%photos.length;const back=front==='pa'?'pb':'pa',el=$(back),u=urls[idx];
-  el.style.backgroundImage=`url(${u})`;el.classList.toggle('port',!!photos[idx].portrait);
-  $('blur').style.backgroundImage=`url(${u})`;$('blur').classList.toggle('on',!!photos[idx].portrait);
-  el.classList.remove('on');void el.offsetWidth;el.classList.add('on');$(front).classList.remove('on');front=back;
+  idx=(idx+1)%photos.length;const back=front==='pa'?'pb':'pa',el=$(back),old=$(front),u=urls[idx],port=!!photos[idx].portrait;
+  // la anterior se queda quieta debajo (sigue su movimiento) mientras la nueva aparece encima
+  clearTimeout(prevT);
+  old.classList.remove('on');old.classList.add('prev');
+  el.getAnimations().forEach(a=>a.cancel());
+  el.classList.remove('on','prev');el.style.setProperty('--img',`url(${u})`);el.classList.toggle('port',port);
+  if(!calm){
+    let k;do{k=Math.floor(Math.random()*KB.length)}while(k===kbLast&&KB.length>1);kbLast=k;
+    const [a,b]=port?['scale(1)','scale(1.05)']:KB[k];
+    el.animate([{transform:a},{transform:b}],{duration:(Math.max(5,cfg.int)+5)*1000,easing:'cubic-bezier(.3,0,.7,1)',fill:'forwards'});
+  }
+  void el.offsetWidth;el.classList.add('on');front=back;
+  prevT=setTimeout(()=>{old.classList.remove('prev');old.getAnimations().forEach(a=>a.cancel())},3600);
   document.documentElement.style.setProperty('--photo',`url(${u})`);if(!document.body.classList.contains('np'))tone(u);
 }
 $('addPh').onclick=()=>$('file').click();
