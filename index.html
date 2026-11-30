@@ -67,6 +67,22 @@ textarea{min-height:150px;font-size:14px;line-height:1.5}
 .thumbs button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:16px}
 .big{font-size:clamp(90px,18vw,200px);font-weight:200;text-align:center;font-variant-numeric:tabular-nums;line-height:1}
 .ring{animation:pulse 1s infinite}@keyframes pulse{50%{color:var(--acc)}}
+.np{display:flex;align-items:center;gap:14px;margin-top:16px;padding:10px 10px 10px 16px;border-radius:20px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);width:max-content;max-width:min(560px,88vw)}
+.np[hidden]{display:none}
+.np small{display:block;color:var(--soft);font-size:13px}.np b{font-weight:400;font-size:19px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np>div{min-width:0;flex:1}.np .chip{min-height:44px;padding:0 16px;font-size:15px}
+.npx{width:36px;height:36px;border-radius:50%;border:0;background:transparent;color:var(--soft);font-size:22px}
+.eq{display:flex;gap:3px;align-items:flex-end;height:22px;flex:none}.eq i{width:4px;background:var(--acc);border-radius:2px;animation:eq 1s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:.25s}.eq i:nth-child(3){animation-delay:.5s}
+@keyframes eq{0%,100%{height:5px}50%{height:22px}}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:14px 0}
+.slot{position:relative;min-height:92px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font:400 17px Outfit,sans-serif;text-align:start;padding:14px 46px 14px 16px;cursor:pointer;display:flex;align-items:center;gap:10px}
+.slot svg{width:28px;height:28px;flex:none;color:var(--acc)}
+.slot.empty{border-style:dashed;color:var(--soft);justify-content:center;padding:14px}
+.slot.on{border-color:var(--acc);background:rgba(255,200,97,.12)}
+.slot .ed{position:absolute;top:6px;right:6px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.3);color:var(--soft);font-size:16px}
+.edit{border-top:1px solid var(--line);padding-top:6px}
+@media(prefers-reduced-motion:reduce){.eq i{animation:none;height:14px}}
 .toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#151a21;border:1px solid var(--line);padding:12px 20px;border-radius:14px;opacity:0;transition:opacity .4s;z-index:20}
 .toast.show{opacity:1}
 @media(max-width:700px){.btn{width:68px;height:68px;font-size:11px}.btn svg{width:26px;height:26px}.hud{bottom:calc(max(4vh,20px) + 92px)}}
@@ -83,6 +99,12 @@ textarea{min-height:150px;font-size:14px;line-height:1.5}
   <div class="clock" id="clock">--:--</div>
   <div class="date" id="date"></div>
   <div class="wx" id="wx"></div>
+  <div class="np" id="np" hidden>
+    <span class="eq"><i></i><i></i><i></i></span>
+    <div><small>Sonando en YouTube Music</small><b id="npName"></b></div>
+    <button class="chip" id="npOpen">Abrir</button>
+    <button class="npx" id="npX" aria-label="Quitar">×</button>
+  </div>
 </div>
 
 <div class="top">
@@ -101,6 +123,22 @@ textarea{min-height:150px;font-size:14px;line-height:1.5}
   <div class="big" id="tLeft">00:00</div>
   <div class="row" id="tPresets"></div>
   <div class="row"><button class="chip" id="tStop">Detener</button><button class="chip" id="tClose">Cerrar</button></div>
+</div></div>
+
+<!-- Mi música -->
+<div class="panel" id="pMusic"><div class="card">
+  <h2>Mi música</h2>
+  <p class="note">Toca una lista para que empiece a sonar en YouTube Music. Luego vuelve al panel y la música sigue.</p>
+  <div class="slots" id="slots"></div>
+  <div class="edit" id="mEdit" hidden>
+    <label>Nombre<input type="text" id="mName" placeholder="Ej: Alabanza de la mañana" maxlength="40"></label>
+    <label>Enlace de YouTube Music<input type="text" id="mUrl" placeholder="https://music.youtube.com/playlist?list=..."></label>
+    <p class="note">En YouTube Music abre la lista o álbum → Compartir → Copiar vínculo, y pégalo aquí.</p>
+    <div class="row"><button class="chip pri" id="mSave">Guardar</button><button class="chip" id="mDel">Vaciar este espacio</button><button class="chip" id="mCancel">Cancelar</button></div>
+  </div>
+  <label>Volver solo al panel después de (segundos, 0 = no)<input type="number" id="mBack" min="0" max="120"></label>
+  <p class="note">Esto funciona si Fully tiene activada la interfaz de JavaScript. Si no, vuelve con el botón de Recientes.</p>
+  <div class="row"><button class="chip" id="mClose">Cerrar</button></div>
 </div></div>
 
 <!-- Ajustes -->
@@ -148,11 +186,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 
 /* ---------- Abrir apps ---------- */
 const isAndroid=/Android/i.test(navigator.userAgent);
-function openApp(pkg,url){
-  try{ if(window.fully&&pkg){fully.startApplication(pkg);return} }catch(e){}
+function openApp(pkg,url,deep){
+  try{ if(window.fully&&pkg&&!deep){fully.startApplication(pkg);return} }catch(e){}
   if(isAndroid&&pkg&&url){
     const u=new URL(url);
-    location.href=`intent://${u.host}${u.pathname}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(url)};end`;
+    location.href=`intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(url)};end`;
   }else if(url) location.href=url;
 }
 function assistant(){
@@ -165,6 +203,7 @@ function parseApps(){return cfg.apps.split('\n').map(l=>l.split('|').map(x=>x.tr
 function renderDock(){
   const apps=parseApps();
   $('dock').innerHTML=`<button class="btn mic" data-a="mic">${svg(I.mic)}Hey Google</button>`+
+   `<button class="btn" data-a="music">${svg(I.music)}Mi música</button>`+
    apps.map((a,i)=>`<button class="btn" data-i="${i}">${svg(pick(a[0]))}${esc(a[0])}</button>`).join('')+
    `<button class="btn" data-a="timer">${svg(I.timer)}Temporizador</button>`;
 }
@@ -172,6 +211,7 @@ $('dock').addEventListener('click',e=>{
   const b=e.target.closest('.btn');if(!b)return;
   if(b.dataset.a==='mic')return assistant();
   if(b.dataset.a==='timer')return $('pTimer').classList.add('open');
+  if(b.dataset.a==='music'){renderMusic();return $('pMusic').classList.add('open')}
   const a=parseApps()[+b.dataset.i];openApp(a[1],a[2]);
 });
 
@@ -268,6 +308,60 @@ async function keepOn(){try{wake=await navigator.wakeLock.request('screen')}catc
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepOn()});
 $('bFull').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}keepOn()};
 let tt;function toast(m){$('toast').textContent=m;$('toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('show'),2500)}
+
+/* ---------- Mi música (YouTube Music) ---------- */
+const YTM='com.google.android.apps.youtube.music';
+let music=LS.get('music',Array(6).fill(null)),mBack=LS.get('mBack',0),editing=-1;
+if(!Array.isArray(music)||music.length<6)music=[...(music||[]),...Array(6).fill(null)].slice(0,6);
+// Convierte enlaces de lista/álbum en enlaces que empiezan a sonar de una vez
+function playUrl(raw){
+  try{
+    const u=new URL(raw.trim());
+    if(!/youtube\.com$|youtu\.be$/.test(u.hostname.replace(/^www\.|^m\./,'').replace(/^music\./,'')))return null;
+    const list=u.searchParams.get('list'),v=u.searchParams.get('v')||(u.hostname==='youtu.be'?u.pathname.slice(1):'');
+    if(list)return `https://music.youtube.com/watch?list=${encodeURIComponent(list)}${v?'&v='+encodeURIComponent(v):''}`;
+    if(v)return `https://music.youtube.com/watch?v=${encodeURIComponent(v)}`;
+    return 'https://music.youtube.com'+u.pathname+u.search; // canal, álbum u otra página
+  }catch(e){return null}
+}
+function renderMusic(){
+  $('slots').innerHTML=music.map((m,i)=>m
+    ?`<div class="slot${LS.get('np',null)?.i===i?' on':''}" data-i="${i}" role="button" tabindex="0">${svg(I.music)}<span>${esc(m.n)}</span><button class="ed" data-e="${i}" aria-label="Editar">✎</button></div>`
+    :`<div class="slot empty" data-e="${i}" role="button" tabindex="0">+ Agregar lista</div>`).join('');
+  $('mBack').value=mBack;
+}
+$('slots').onclick=e=>{
+  const ed=e.target.closest('[data-e]');
+  if(ed){editing=+ed.dataset.e;const m=music[editing];$('mName').value=m?.n||'';$('mUrl').value=m?.u||'';$('mEdit').hidden=false;$('mName').focus();return}
+  const s=e.target.closest('.slot[data-i]');if(s)playSlot(+s.dataset.i);
+};
+$('mSave').onclick=()=>{
+  const n=$('mName').value.trim(),u=$('mUrl').value.trim();
+  if(!n||!playUrl(u))return toast('Revisa el nombre y que el enlace sea de YouTube');
+  music[editing]={n,u};LS.set('music',music);$('mEdit').hidden=true;renderMusic();toast('Lista guardada');
+};
+$('mDel').onclick=()=>{music[editing]=null;LS.set('music',music);$('mEdit').hidden=true;renderMusic()};
+$('mCancel').onclick=()=>{$('mEdit').hidden=true};
+$('mBack').onchange=()=>{mBack=Math.max(0,+$('mBack').value||0);LS.set('mBack',mBack)};
+$('mClose').onclick=()=>{$('pMusic').classList.remove('open');$('mEdit').hidden=true};
+
+let backT=null;
+function playSlot(i){
+  const m=music[i];if(!m)return;
+  LS.set('np',{i,n:m.n,t:Date.now()});showNP();
+  $('pMusic').classList.remove('open');
+  openApp(YTM,playUrl(m.u),true);
+  clearTimeout(backT);
+  if(mBack>0)backT=setTimeout(()=>{try{window.fully&&fully.bringToForeground()}catch(e){}},mBack*1000);
+}
+function showNP(){
+  const np=LS.get('np',null);
+  if(np&&Date.now()-np.t<12*3600*1000){$('npName').textContent=np.n;$('np').hidden=false}else $('np').hidden=true;
+}
+$('npOpen').onclick=()=>{const np=LS.get('np',null);if(np&&music[np.i])openApp(YTM,'https://music.youtube.com',false)};
+$('npX').onclick=()=>{LS.set('np',null);showNP()};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){clearTimeout(backT);showNP()}});
+showNP();
 
 /* ---------- Instalar como app ---------- */
 let instEv=null;
