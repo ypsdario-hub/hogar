@@ -296,6 +296,7 @@ textarea{min-height:130px;font-size:14px}
   <h3>Ajustes</h3>
   <h3 style="font-size:20px;margin:6px 0 0">Fotos desde Google Drive</h3>
   <p class="note" id="drStat"></p>
+  <pre class="note" id="drLog" style="white-space:pre-wrap;font:13px/1.5 var(--font);margin:6px 0 0"></pre>
   <label>Nombre de la carpeta en tu Drive<input type="text" id="sFolder" maxlength="60"></label>
   <div class="row2"><button class="pill" id="bDrive">Conectar Drive y sincronizar</button></div>
   <h3 style="font-size:20px;margin:22px 0 0">Fotos de esta tablet</h3>
@@ -630,6 +631,7 @@ function drStat(){
   $('drStat').textContent=!last?`Mete fotos en la carpeta "${folderName}" de tu Drive y toca el botón.`:
     `${n} ${n===1?'foto':'fotos'} de Drive · última sincronización ${new Date(last).toLocaleString('es-CO',{weekday:'short',hour:'numeric',minute:'2-digit'})}${LS.get('drFail',0)?` · ${LS.get('drFail',0)} no se pudieron cargar (toca el botón para reintentar)`:''}${LS.get('drNeed',0)?' · toca el botón para volver a conectar':''}`;
   $('sFolder').value=folderName;
+  const lg=LS.get('drLog',[]);$('drLog').textContent=lg.length?'Última sincronización:\n'+lg.join('\n'):'';
 }
 $('bDrive').onclick=()=>{folderName=$('sFolder').value.trim()||'Marco Hogar';LS.set('folder',folderName);if(!gcid)return toast('Falta el ID de cliente');auth('drive')};
 async function gget(url,tk){const r=await fetch(url,{headers:{Authorization:'Bearer '+tk}});if(!r.ok){let m=r.status+'';try{m=(await r.json()).error.message}catch(e){}throw new Error(m)}return r}
@@ -643,7 +645,7 @@ async function driveSync(tk,quiet){
     const fid=f.files[0].id;let items=[],page='';
     do{
       const q=encodeURIComponent(`'${fid}' in parents and mimeType contains 'image/' and trashed=false`);
-      const j=await (await gget(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,modifiedTime,imageMediaMetadata(width,height,rotation))&orderBy=createdTime desc&pageSize=200${page?'&pageToken='+page:''}`,tk)).json();
+      const j=await (await gget(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,modifiedTime,thumbnailLink,imageMediaMetadata(width,height,rotation))&orderBy=createdTime desc&pageSize=200${page?'&pageToken='+page:''}`,tk)).json();
       items=items.concat(j.files||[]);page=j.nextPageToken||'';
     }while(page&&items.length<400);
     items=items.slice(0,400);
@@ -652,14 +654,32 @@ async function driveSync(tk,quiet){
     for(const p of have)if(p.did&&!want.has(p.did)){await del(p.id);removed++}
     const todo=items.filter(i=>!haveIds.has(i.id));
     if(todo.length&&!quiet)toast(`Bajando ${todo.length} fotos de Drive…`);
+    const log=[];let n=0;
     for(const it of todo){
-      try{
-        const b=await (await gget(`https://www.googleapis.com/drive/v3/files/${it.id}?alt=media`,tk)).blob();
-        const m=it.imageMediaMetadata||{},rot=(m.rotation||0)%2===1;
-        const s=await shrinkFast(b,rot?m.height:m.width,rot?m.width:m.height);
-        if(s){await put({...s,did:it.id});added++}else failed++;
-      }catch(e){failed++}
+      n++;$('drStat').textContent=`Bajando ${n} de ${todo.length}: ${it.name}`;
+      let s=null,how='',err='';
+      // 1) Drive entrega la foto ya reducida (lo más liviano para la tablet)
+      if(it.thumbnailLink){
+        try{
+          const u=it.thumbnailLink.replace(/=s\d+(-[a-z0-9-]+)?$/i,'')+'=s1920';
+          let r=await fetch(u,{headers:{Authorization:'Bearer '+tk}}).catch(()=>null);
+          if(!r||!r.ok)r=await fetch(u).catch(()=>null);
+          if(r&&r.ok){const b=await r.blob();if(b.size>5000){s=await shrink(b);how='reducida por Drive'}}
+          else err='miniatura '+(r?r.status:'sin respuesta');
+        }catch(e){err='miniatura: '+(e.message||e)}
+      }
+      // 2) Si no, el archivo original reducido en la tablet
+      if(!s){
+        try{
+          const b=await (await gget(`https://www.googleapis.com/drive/v3/files/${it.id}?alt=media`,tk)).blob();
+          const m=it.imageMediaMetadata||{},rot=(m.rotation||0)%2===1;
+          s=await shrinkFast(b,rot?m.height:m.width,rot?m.width:m.height);how='original';
+          if(!s)err+=(err?' · ':'')+`no se pudo abrir (${Math.round(b.size/1048576)} MB)`;
+        }catch(e){err+=(err?' · ':'')+'original: '+(e.message||e)}
+      }
+      if(s){await put({...s,did:it.id});added++;log.push(`✓ ${it.name} (${how})`)}else{failed++;log.push(`✗ ${it.name}: ${err}`)}
     }
+    LS.set('drLog',log.slice(-40));
     LS.set('drLast',Date.now());LS.set('drNeed',0);
     await loadPhotos();drStat();
     LS.set('drFail',failed);
