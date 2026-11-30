@@ -436,7 +436,9 @@ $('cPrev').onclick=()=>{try{yt.getCurrentTime()>5?yt.seekTo(0,true):yt.previousV
 $('cShuf').onclick=()=>{shuffle=!shuffle;LS.set('shuf',shuffle);$('cShuf').classList.toggle('on',shuffle);try{yt.setShuffle(shuffle)}catch(e){}toast(shuffle?'Orden aleatorio':'En orden')};
 $('cShuf').classList.toggle('on',shuffle);
 /* ---------- Cuenta de YouTube (importar listas) y búsqueda ---------- */
-let gkey=LS.get('gkey',''),gcid=LS.get('gcid',''),mixFrom=null;
+// ID de cliente OAuth del proyecto "Hogar" (es público: Google lo muestra al iniciar sesión)
+const DEF_CID='841892875919-q502cjhmfakeqbnn3pn14kkiaf57ieqb.apps.googleusercontent.com';
+let gkey=LS.get('gkey',''),gcid=LS.get('gcid','')||DEF_CID,mixFrom=null;
 const REDIR=location.origin+location.pathname;
 const dec=t=>{const x=document.createElement('textarea');x.innerHTML=String(t||'');return x.value};
 const listId=u=>{try{return new URL(u).searchParams.get('list')}catch(e){return null}};
@@ -444,6 +446,7 @@ const listId=u=>{try{return new URL(u).searchParams.get('list')}catch(e){return 
 const cleanKey=v=>{const t=String(v||'').replace(/\s+/g,'');const m=t.match(/AIza[\w-]{35}/);return m?m[0]:t};
 const cleanCid=v=>{const t=String(v||'').replace(/\s+/g,'');const m=t.match(/[\w-]+\.apps\.googleusercontent\.com/);return m?m[0]:t};
 gkey=cleanKey(gkey);gcid=cleanCid(gcid);
+if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid)){gcid=DEF_CID;LS.set('gcid',gcid)}
 function ytStat(){
   const n=music.filter(m=>m.imp).length;
   const okK=/^AIza[\w-]{35}$/.test(gkey),okC=/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid);
@@ -565,7 +568,7 @@ document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if
 $('bSet').onclick=()=>{$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
 $('sSave').onclick=()=>{
   cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.apps=$('sApps').value.trim()||DEF_APPS;
-  gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value);LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
+  gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
   LS.set('name',cfg.name);LS.set('int',cfg.int);LS.set('idle',cfg.idle);LS.set('n1',cfg.n1);LS.set('n2',cfg.n2);LS.set('apps',cfg.apps);
   renderApps();tick();loadPhotos();closeSheets();toast('Guardado');
 };
