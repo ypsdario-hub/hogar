@@ -154,6 +154,10 @@ h2{font-weight:500;font-size:18px;margin:24px 0 12px;color:var(--soft)}
 .rs b{font-weight:500;font-size:16px;padding:10px 14px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rs small{font-size:13px;color:var(--soft);padding:2px 14px 12px}
 .sheet>.in.wide{width:min(1100px,100%)}
+.pill{height:52px;padding:0 22px;border-radius:999px;background:var(--acc);color:var(--accInk);font-weight:500;font-size:16px;display:inline-flex;align-items:center;gap:8px;transition:border-radius .25s var(--ease),transform .15s}
+.pill:active{border-radius:16px}
+.pill.ghost{background:rgba(255,255,255,.1);color:var(--ink)}
+.pill svg{width:20px;height:20px}
 /* hojas (sheets) */
 .sheet{position:fixed;inset:0;z-index:10;display:grid;place-items:end center;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .3s}
 .sheet.open{opacity:1;pointer-events:auto}
@@ -285,7 +289,12 @@ textarea{min-height:130px;font-size:14px}
 <div class="sheet" id="shSet"><div class="in">
   <div class="grab"></div>
   <h3>Ajustes</h3>
-  <div class="row2" style="margin-top:0"><button class="pill" id="addPh">Agregar fotos</button><button class="pill ghost" id="clrPh">Borrar todas</button></div>
+  <h3 style="font-size:20px;margin:6px 0 0">Fotos desde Google Drive</h3>
+  <p class="note" id="drStat"></p>
+  <label>Nombre de la carpeta en tu Drive<input type="text" id="sFolder" maxlength="60"></label>
+  <div class="row2"><button class="pill" id="bDrive">Conectar Drive y sincronizar</button></div>
+  <h3 style="font-size:20px;margin:22px 0 0">Fotos de esta tablet</h3>
+  <div class="row2" style="margin-top:8px"><button class="pill ghost" id="addPh">Agregar fotos</button><button class="pill ghost" id="clrPh">Borrar todas</button></div>
   <input type="file" id="file" accept="image/*" multiple hidden>
   <p class="note" id="phCount"></p>
   <div class="thumbs" id="thumbs"></div>
@@ -401,6 +410,7 @@ weather();setInterval(weather,20*60*1000);
 /* ---------- Fotos (IndexedDB) + color dinámico ---------- */
 let db=null,mem=[];
 function openDB(){return new Promise(res=>{try{const r=indexedDB.open('hogar',1);r.onupgradeneeded=()=>r.result.createObjectStore('ph',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+const dbReady=openDB().then(d=>{db=d;return d});
 const st=m=>db.transaction('ph',m).objectStore('ph');
 const all=()=>db?new Promise(r=>{const q=st('readonly').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>r(mem)}):Promise.resolve(mem);
 const put=o=>db?new Promise(r=>{const q=st('readwrite').add(o);q.onsuccess=r;q.onerror=r}):(mem.push({...o,id:Date.now()+Math.random()}),Promise.resolve());
@@ -422,7 +432,7 @@ async function loadPhotos(){
   urls.forEach(URL.revokeObjectURL);photos=await all();urls=photos.map(p=>URL.createObjectURL(p.blob));
   for(let i=photos.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[photos[i],photos[j]]=[photos[j],photos[i]];[urls[i],urls[j]]=[urls[j],urls[i]]}
   $('empty').style.display=photos.length?'none':'block';
-  $('phCount').textContent=photos.length?`${photos.length} fotos guardadas en esta tablet`:'Aún no hay fotos. Toca "Agregar fotos" y elige las que quieras.';
+  $('phCount').textContent=photos.length?`${photos.length} ${photos.length===1?'foto guardada':'fotos guardadas'} en esta tablet`:'Aún no hay fotos. Toca "Agregar fotos" y elige las que quieras.';
   $('thumbs').innerHTML=photos.map((p,i)=>`<div style="background-image:url(${urls[i]})"><button data-id="${p.id}" aria-label="Quitar">×</button></div>`).join('');
   idx=-1;clearInterval(slideT);next();slideT=setInterval(next,Math.max(5,cfg.int)*1000);
 }
@@ -533,14 +543,19 @@ function ytStat(){
   $('ytStat').textContent=!gkey||!gcid?'Falta pegar la clave de API y el ID de cliente (te los da Google Cloud).':n?`Conectada · ${n} listas importadas de tu cuenta`:'Lista para conectar.';
   $('bSearch').hidden=!gkey;$('bSync').hidden=!(gcid&&music.some(m=>m.imp));
 }
+const SCOPES='https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/drive.readonly';
+function auth(state,silent){
+  const q=new URLSearchParams({client_id:gcid,redirect_uri:REDIR,response_type:'token',scope:SCOPES,include_granted_scopes:'true',state});
+  if(silent){q.set('prompt','none');const hint=LS.get('gmail','');if(hint)q.set('login_hint',hint)}
+  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;
+}
 function connect(){
   gkey=cleanKey($('sKey').value)||gkey;gcid=cleanCid($('sCid').value)||gcid;LS.set('gkey',gkey);LS.set('gcid',gcid);
   if(!gcid)return toast('Pega primero el ID de cliente OAuth');
-  const q=new URLSearchParams({client_id:gcid,redirect_uri:REDIR,response_type:'token',scope:'https://www.googleapis.com/auth/youtube.readonly',include_granted_scopes:'true',state:'yt'});
-  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;
+  auth('yt');
 }
 $('bConnect').onclick=connect;$('bSync').onclick=connect;
-async function importLists(token){
+async function importLists(token,quiet){
   try{
     let out=[],page='';
     do{
@@ -556,18 +571,77 @@ async function importLists(token){
       const k=music.findIndex(x=>listId(x.u)===id);
       if(k>=0)music[k]={...music[k],t:m.t,imp:1,priv:m.priv};else{music.push(m);added++}
     }
-    LS.set('music',music);renderTiles();ytStat();showHub();
+    LS.set('music',music);renderTiles();ytStat();if(quiet)return;showHub();
     toast(added?`Listo: ${added} listas nuevas de tu cuenta`:'Tus listas están al día');
     if(music.some(m=>m.priv))setTimeout(()=>toast('Las listas privadas pueden no sonar aquí. Ponlas como "No listada".'),3000);
-  }catch(e){toast('No pude traer tus listas: '+String(e.message||e).slice(0,80))}
+  }catch(e){if(!quiet)toast('No pude traer tus listas: '+String(e.message||e).slice(0,80))}
 }
 (()=>{ // regreso desde el inicio de sesión de Google
   if(!location.hash.includes('access_token'))return;
   const h=new URLSearchParams(location.hash.slice(1)),tk=h.get('access_token');
   history.replaceState(null,'',REDIR);
-  if(tk&&h.get('state')==='yt')importLists(tk);
+  const stt=h.get('state')||'';
+  if(!tk)return;
+  if(stt==='yt'){importLists(tk);driveSync(tk,true)}
+  else if(stt==='drive')driveSync(tk,false);
+  else if(stt==='silent'){importLists(tk,true);driveSync(tk,true)}
 })();
-if(/error=/.test(location.hash)){history.replaceState(null,'',REDIR);setTimeout(()=>toast('Google no autorizó la conexión'),800)}
+if(/error=/.test(location.hash)){
+  const h=new URLSearchParams(location.hash.slice(1));history.replaceState(null,'',REDIR);
+  if(h.get('state')==='silent'){LS.set('drNeed',1);LS.set('drTry',Date.now())}
+  else setTimeout(()=>toast('Google no autorizó la conexión'),800);
+}
+/* ---------- Fotos desde una carpeta de Google Drive ---------- */
+let folderName=LS.get('folder','Marco Hogar');
+function drStat(){
+  const last=LS.get('drLast',0),n=photos.filter(p=>p.did).length;
+  $('drStat').textContent=!last?`Mete fotos en la carpeta "${folderName}" de tu Drive y toca el botón.`:
+    `${n} ${n===1?'foto':'fotos'} de Drive · última sincronización ${new Date(last).toLocaleString('es-CO',{weekday:'short',hour:'numeric',minute:'2-digit'})}${LS.get('drNeed',0)?' · toca el botón para volver a conectar':''}`;
+  $('sFolder').value=folderName;
+}
+$('bDrive').onclick=()=>{folderName=$('sFolder').value.trim()||'Marco Hogar';LS.set('folder',folderName);if(!gcid)return toast('Falta el ID de cliente');auth('drive')};
+async function gget(url,tk){const r=await fetch(url,{headers:{Authorization:'Bearer '+tk}});if(!r.ok){let m=r.status+'';try{m=(await r.json()).error.message}catch(e){}throw new Error(m)}return r}
+async function driveSync(tk,quiet){
+  try{
+    await dbReady;
+    try{const me=await (await gget('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)',tk)).json();if(me.user)LS.set('gmail',me.user.emailAddress)}catch(e){}
+    const fq=encodeURIComponent(`name='${folderName.replace(/'/g,"\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+    const f=await (await gget(`https://www.googleapis.com/drive/v3/files?q=${fq}&fields=files(id,name)&pageSize=5`,tk)).json();
+    if(!f.files||!f.files.length){if(!quiet)toast(`No encontré la carpeta "${folderName}" en tu Drive`);LS.set('drLast',Date.now());drStat();return}
+    const fid=f.files[0].id;let items=[],page='';
+    do{
+      const q=encodeURIComponent(`'${fid}' in parents and mimeType contains 'image/' and trashed=false`);
+      const j=await (await gget(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,modifiedTime,imageMediaMetadata(width,height,rotation))&orderBy=createdTime desc&pageSize=200${page?'&pageToken='+page:''}`,tk)).json();
+      items=items.concat(j.files||[]);page=j.nextPageToken||'';
+    }while(page&&items.length<400);
+    items=items.slice(0,400);
+    const have=await all(),haveIds=new Set(have.filter(p=>p.did).map(p=>p.did)),want=new Set(items.map(i=>i.id));
+    let removed=0,added=0;
+    for(const p of have)if(p.did&&!want.has(p.did)){await del(p.id);removed++}
+    const todo=items.filter(i=>!haveIds.has(i.id));
+    if(todo.length&&!quiet)toast(`Bajando ${todo.length} fotos de Drive…`);
+    for(const it of todo){
+      try{
+        const b=await (await gget(`https://www.googleapis.com/drive/v3/files/${it.id}?alt=media`,tk)).blob();
+        const s=await shrink(b);if(s){await put({...s,did:it.id});added++}
+      }catch(e){}
+    }
+    LS.set('drLast',Date.now());LS.set('drNeed',0);
+    await loadPhotos();drStat();
+    if(!quiet)toast(added||removed?`Drive: ${added} fotos nuevas${removed?`, ${removed} quitadas`:''}`:'Tus fotos de Drive están al día');
+  }catch(e){if(!quiet)toast('No pude leer tu Drive: '+String(e.message||e).slice(0,80))}
+}
+// Revisa Drive una vez al día, solo si el panel está en reposo y sin música
+function driveTick(){
+  drStat();
+  const last=LS.get('drLast',0),tried=LS.get('drTry',0);
+  if(!last||!gcid)return;
+  const due=Date.now()-last>22*3600e3&&Date.now()-tried>6*3600e3;
+  const quietMoment=!document.body.classList.contains('hub')&&S()!==1&&!document.querySelector('.sheet.open');
+  if(due&&quietMoment&&navigator.onLine!==false){LS.set('drTry',Date.now());auth('silent',true)}
+}
+setInterval(driveTick,15*60e3);
+
 // Buscar
 $('bSearch').onclick=()=>{openSheet('shSearch');setTimeout(()=>$('qIn').focus(),300)};
 $('fSearch').onsubmit=async e=>{
@@ -644,7 +718,7 @@ function stopT(){clearInterval(tInt);clearInterval(beep);beep=null;tEnd=0;$('tLe
 function openSheet(id){$(id).classList.add('open');clearTimeout(idleT)}
 function closeSheets(){document.querySelectorAll('.sheet.open').forEach(s=>s.classList.remove('open'));armIdle()}
 document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheets()}));
-$('bSet').onclick=()=>{$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
+$('bSet').onclick=()=>{drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
 $('sSave').onclick=()=>{
   cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.apps=$('sApps').value.trim()||DEF_APPS;
   gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
@@ -658,7 +732,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 tick();renderTiles();ytStat();mediaUpdate();renderApps();tRow();keepOn();
-openDB().then(d=>{db=d;loadPhotos()});
+dbReady.then(()=>{loadPhotos();driveTick()});
 }
 </script>
 </body>
