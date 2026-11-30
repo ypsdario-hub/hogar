@@ -331,6 +331,7 @@ textarea{min-height:130px;font-size:14px}
   <label>hasta las<input type="number" id="sN2" min="0" max="23"></label>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
+  <p class="note" style="margin-top:18px">Versión del panel: 17 · 30 nov 2026</p>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -834,7 +835,7 @@ $('sSave').onclick=()=>{
 
 /* ---------- Pantalla encendida, app instalable ---------- */
 async function keepOn(){try{await navigator.wakeLock.request('screen')}catch(e){}}
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 tick();renderTiles();ytStat();mediaUpdate();renderApps();tRow();keepOn();
