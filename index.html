@@ -208,6 +208,7 @@ textarea{min-height:130px;font-size:14px}
           <button class="cb2" id="aPrev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
           <button class="pp2" id="aPlay" aria-label="Reproducir o pausar"></button>
           <button class="cb2" id="aNext" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+          <button class="cb2" id="aStop" aria-label="Detener"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg></button>
         </div>
       </div>
     </div>
@@ -242,6 +243,7 @@ textarea{min-height:130px;font-size:14px}
             <button class="cb" id="cPrev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
             <button class="pp" id="cPlay" aria-label="Reproducir o pausar"></button>
             <button class="cb" id="cNext" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+            <button class="cb" id="cStop" aria-label="Detener" hidden><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg></button>
           </div>
         </div>
       </div>
@@ -451,7 +453,7 @@ function parseYT(raw){
 window.onYouTubeIframeAPIReady=()=>{
   const W=Math.round($('art').clientHeight*16/9)||360,H=$('art').clientHeight||204;
   yt=new YT.Player('ytp',{width:W,height:H,playerVars:{playsinline:1,controls:0,rel:0,iv_load_policy:3,fs:0,disablekb:1},
-    events:{onReady:()=>{ytReady=true;if(pending){const p=pending;pending=null;p()}},onStateChange:mediaUpdate,onError:()=>{try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}else yt.nextVideo()}catch(e){}}}});
+    events:{onReady:()=>{ytReady=true;if(pending){const p=pending;pending=null;p()}},onStateChange:e=>{mediaUpdate();clearTimeout(endT);if(e&&e.data===0)endT=setTimeout(()=>{if(S()===0)endSession()},2500)},onError:()=>{try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}else yt.nextVideo()}catch(e){}}}});
 };
 (()=>{const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{$('mA').textContent='Sin conexión con YouTube'};document.head.appendChild(s)})();
 function playList(i){
@@ -472,11 +474,11 @@ function mediaUpdate(){
   let d={};try{d=yt.getVideoData()||{}}catch(e){}
   if(cur!==-1&&d.title){$('mT').textContent=d.title;$('mA').textContent=d.author||''}
   $('cPlay').innerHTML=ico(st===1?'pause':'playF',2);$('cPlay').classList.toggle('sq',st===1);
-  $('cMedia').classList.toggle('playing',st===1);
+  $('cMedia').classList.toggle('playing',st===1);$('cStop').hidden=cur===-1;
   const au=(d.author||'').replace(/ - Topic$/,'');
   $('aNp').hidden=!(st===1&&d.title);if(d.title)$('aNpT').textContent=d.title+(au?' · '+au:'');
   // Pantalla de "reproduciendo" en reposo, como en Google Home
-  const showNP=cur!==-1&&d.title&&(st===1||st===3||(st===2&&Date.now()-lastPlay<5*60e3));
+  const showNP=cur!==-1&&st!==0&&st!==5&&d.title&&(st===1||st===3||(st===2&&Date.now()-lastPlay<5*60e3));
   if(st===1)lastPlay=Date.now();
   document.body.classList.toggle('np',!!showNP);
   if(d.title){
@@ -494,7 +496,17 @@ function mediaUpdate(){
 }
 setInterval(mediaUpdate,1000);
 $('cPlay').onclick=()=>{if(cur===-1){if(music.length)playList(0);else editList(-1);return}try{S()===1?yt.pauseVideo():yt.playVideo()}catch(e){}};
-['aPrev','aPlay','aNext'].forEach(id=>$(id).addEventListener('click',e=>e.stopPropagation()));
+// Terminar: deja el panel como antes de poner música
+let endT=null;
+function endSession(){
+  try{yt.stopVideo()}catch(e){}
+  cur=-1;mixFrom=null;lastPlay=0;artId='';
+  $('cMedia').classList.remove('live','playing');document.body.classList.remove('np');$('aNp').hidden=true;
+  $('mProg').style.width='0';renderTiles();mediaUpdate();
+}
+$('aStop').onclick=e=>{e.stopPropagation();endSession();toast('Música detenida')};
+$('cStop').onclick=()=>{endSession();toast('Música detenida')};
+['aPrev','aPlay','aNext','aStop'].forEach(id=>$(id).addEventListener('click',e=>e.stopPropagation()));
 $('aPlay').onclick=e=>{e.stopPropagation();try{S()===1?yt.pauseVideo():yt.playVideo()}catch(_){}};
 $('aNext').onclick=e=>{e.stopPropagation();try{yt.nextVideo()}catch(_){}};
 $('aPrev').onclick=e=>{e.stopPropagation();try{yt.getCurrentTime()>5?yt.seekTo(0,true):yt.previousVideo()}catch(_){}};
