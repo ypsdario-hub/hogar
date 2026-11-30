@@ -579,6 +579,7 @@ function ytStat(){
 const SCOPES='https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/drive.readonly';
 function auth(state,silent){
   const q=new URLSearchParams({client_id:gcid,redirect_uri:REDIR,response_type:'token',scope:SCOPES,include_granted_scopes:'true',state});
+  if(state==='drive')q.set('prompt','consent');
   if(silent){q.set('prompt','none');const hint=LS.get('gmail','');if(hint)q.set('login_hint',hint)}
   location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;
 }
@@ -613,8 +614,12 @@ async function importLists(token,quiet){
   if(!location.hash.includes('access_token'))return;
   const h=new URLSearchParams(location.hash.slice(1)),tk=h.get('access_token');
   history.replaceState(null,'',REDIR);
-  const stt=h.get('state')||'';
+  const stt=h.get('state')||'',granted=h.get('scope')||'';
   if(!tk)return;
+  if(granted&&!granted.includes('drive')&&(stt==='drive')){
+    LS.set('drErr','Google no dio permiso para ver Drive. Toca el botón otra vez y, en la pantalla de Google, marca la casilla de Google Drive (o "Seleccionar todo").');
+    setTimeout(()=>{toast('Falta el permiso de Drive: marca su casilla en la pantalla de Google');drStat()},800);return;
+  }
   if(stt==='yt'){importLists(tk);driveSync(tk,true)}
   else if(stt==='drive')driveSync(tk,false);
   else if(stt==='silent'){importLists(tk,true);driveSync(tk,true)}
@@ -631,6 +636,7 @@ function drStat(){
   $('drStat').textContent=!last?`Mete fotos en la carpeta "${folderName}" de tu Drive y toca el botón.`:
     `${n} ${n===1?'foto':'fotos'} de Drive · última sincronización ${new Date(last).toLocaleString('es-CO',{weekday:'short',hour:'numeric',minute:'2-digit'})}${LS.get('drFail',0)?` · ${LS.get('drFail',0)} no se pudieron cargar (toca el botón para reintentar)`:''}${LS.get('drNeed',0)?' · toca el botón para volver a conectar':''}`;
   $('sFolder').value=folderName;
+  const er=LS.get('drErr','');if(er)$('drStat').textContent='⚠️ '+er;
   const lg=LS.get('drLog',[]);$('drLog').textContent=lg.length?'Última sincronización:\n'+lg.join('\n'):'';
 }
 $('bDrive').onclick=()=>{folderName=$('sFolder').value.trim()||'Marco Hogar';LS.set('folder',folderName);if(!gcid)return toast('Falta el ID de cliente');auth('drive')};
@@ -641,7 +647,7 @@ async function driveSync(tk,quiet){
     try{const me=await (await gget('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)',tk)).json();if(me.user)LS.set('gmail',me.user.emailAddress)}catch(e){}
     const fq=encodeURIComponent(`name='${folderName.replace(/'/g,"\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
     const f=await (await gget(`https://www.googleapis.com/drive/v3/files?q=${fq}&fields=files(id,name)&pageSize=5`,tk)).json();
-    if(!f.files||!f.files.length){if(!quiet)toast(`No encontré la carpeta "${folderName}" en tu Drive`);LS.set('drLast',Date.now());drStat();return}
+    if(!f.files||!f.files.length){const m=`No encontré la carpeta "${folderName}" en tu Drive`;LS.set('drErr',m);drStat();if(!quiet)toast(m);return}
     const fid=f.files[0].id;let items=[],page='';
     do{
       const q=encodeURIComponent(`'${fid}' in parents and mimeType contains 'image/' and trashed=false`);
@@ -684,7 +690,8 @@ async function driveSync(tk,quiet){
     await loadPhotos();drStat();
     LS.set('drFail',failed);
     if(!quiet)toast((added||removed?`Drive: ${added} fotos nuevas${removed?`, ${removed} quitadas`:''}`:'Tus fotos de Drive están al día')+(failed?` · ${failed} no se pudieron cargar`:''));
-  }catch(e){if(!quiet)toast('No pude leer tu Drive: '+String(e.message||e).slice(0,80))}
+    LS.set('drErr','');
+  }catch(e){const m='No pude leer tu Drive: '+String(e.message||e).slice(0,140);LS.set('drErr',m);drStat();if(!quiet)toast(m)}
 }
 // Revisa Drive una vez al día, solo si el panel está en reposo y sin música
 function driveTick(){
