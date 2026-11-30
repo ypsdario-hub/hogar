@@ -440,13 +440,19 @@ let gkey=LS.get('gkey',''),gcid=LS.get('gcid',''),mixFrom=null;
 const REDIR=location.origin+location.pathname;
 const dec=t=>{const x=document.createElement('textarea');x.innerHTML=String(t||'');return x.value};
 const listId=u=>{try{return new URL(u).searchParams.get('list')}catch(e){return null}};
+// Limpia lo pegado: quita espacios/saltos y extrae solo el código válido
+const cleanKey=v=>{const t=String(v||'').replace(/\s+/g,'');const m=t.match(/AIza[\w-]{35}/);return m?m[0]:t};
+const cleanCid=v=>{const t=String(v||'').replace(/\s+/g,'');const m=t.match(/[\w-]+\.apps\.googleusercontent\.com/);return m?m[0]:t};
+gkey=cleanKey(gkey);gcid=cleanCid(gcid);
 function ytStat(){
   const n=music.filter(m=>m.imp).length;
+  const okK=/^AIza[\w-]{35}$/.test(gkey),okC=/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid);
+  if(gkey&&!okK||gcid&&!okC){$('ytStat').textContent=`Revisa: ${gkey&&!okK?'la clave de API no está completa. ':''}${gcid&&!okC?'el ID de cliente no está completo (debe terminar en .apps.googleusercontent.com).':''}`;$('bSearch').hidden=!okK;$('bSync').hidden=true;return}
   $('ytStat').textContent=!gkey||!gcid?'Falta pegar la clave de API y el ID de cliente (te los da Google Cloud).':n?`Conectada · ${n} listas importadas de tu cuenta`:'Lista para conectar.';
   $('bSearch').hidden=!gkey;$('bSync').hidden=!(gcid&&music.some(m=>m.imp));
 }
 function connect(){
-  gkey=$('sKey').value.trim()||gkey;gcid=$('sCid').value.trim()||gcid;LS.set('gkey',gkey);LS.set('gcid',gcid);
+  gkey=cleanKey($('sKey').value)||gkey;gcid=cleanCid($('sCid').value)||gcid;LS.set('gkey',gkey);LS.set('gcid',gcid);
   if(!gcid)return toast('Pega primero el ID de cliente OAuth');
   const q=new URLSearchParams({client_id:gcid,redirect_uri:REDIR,response_type:'token',scope:'https://www.googleapis.com/auth/youtube.readonly',include_granted_scopes:'true',state:'yt'});
   location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;
@@ -559,7 +565,7 @@ document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if
 $('bSet').onclick=()=>{$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
 $('sSave').onclick=()=>{
   cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.apps=$('sApps').value.trim()||DEF_APPS;
-  gkey=$('sKey').value.trim();gcid=$('sCid').value.trim();LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
+  gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value);LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
   LS.set('name',cfg.name);LS.set('int',cfg.int);LS.set('idle',cfg.idle);LS.set('n1',cfg.n1);LS.set('n2',cfg.n2);LS.set('apps',cfg.apps);
   renderApps();tick();loadPhotos();closeSheets();toast('Guardado');
 };
