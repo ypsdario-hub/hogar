@@ -184,6 +184,25 @@ h2{font-weight:500;font-size:18px;margin:24px 0 12px;color:var(--soft)}
 .pill:active{border-radius:16px}
 .pill.ghost{background:rgba(255,255,255,.1);color:var(--ink)}
 .pill svg{width:20px;height:20px}
+/* ---------- Asistente de voz ---------- */
+.fab{position:absolute;right:max(3vw,22px);bottom:max(4vh,22px);z-index:6;width:68px;height:68px;border-radius:50%;background:rgba(20,22,26,.5);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);color:#fff;display:grid;place-items:center;border:1px solid rgba(255,255,255,.18)}
+.fab svg{width:30px;height:30px}.fab:active{transform:scale(.92)}
+body.night .fab{opacity:.45}
+.va{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:5vh 8vw;background:rgba(6,8,12,.72);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);opacity:0;pointer-events:none;transition:opacity .35s var(--ease);text-align:center}
+.va.open{opacity:1;pointer-events:auto}
+.vaX{position:absolute;top:max(3vh,18px);right:max(3vw,18px);width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.1);font-size:30px;color:#fff}
+.vaOrb{position:relative;width:min(34vh,260px);aspect-ratio:1;--lv:0}
+.vaOrb i{position:absolute;inset:14%;border-radius:50%;filter:blur(22px);mix-blend-mode:screen;transition:transform .12s linear}
+.vaOrb i:nth-child(1){background:radial-gradient(circle at 35% 35%,#7aa8ff,#3d5bff 60%,transparent 72%);transform:translate(-6%,-4%) scale(calc(1 + var(--lv)*.5))}
+.vaOrb i:nth-child(2){background:radial-gradient(circle at 60% 40%,#c38bff,#7a3dff 60%,transparent 72%);transform:translate(7%,2%) scale(calc(.95 + var(--lv)*.65))}
+.vaOrb i:nth-child(3){background:radial-gradient(circle at 50% 65%,#ff8ab8,#ff5a7a 55%,transparent 72%);transform:translate(0,8%) scale(calc(.85 + var(--lv)*.8))}
+.va.think .vaOrb{animation:spin 2.4s linear infinite}.va.think .vaOrb i{animation:breathe 1.2s ease-in-out infinite alternate}
+.va.speak .vaOrb i{animation:breathe .55s ease-in-out infinite alternate}
+.va.speak .vaOrb i:nth-child(2){animation-delay:.18s}.va.speak .vaOrb i:nth-child(3){animation-delay:.36s}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes breathe{from{opacity:.75}to{opacity:1;filter:blur(16px)}}
+.vaState{font-size:clamp(22px,2.6vw,30px);color:rgba(255,255,255,.85)}
+.vaYou{font-size:clamp(17px,1.9vw,21px);color:rgba(255,255,255,.6);max-width:800px;min-height:1.4em}
+.vaAns{font-size:clamp(24px,3vw,36px);line-height:1.3;max-width:900px;color:#fff;min-height:1.3em}
 /* hojas (sheets) */
 .sheet{position:fixed;inset:0;z-index:10;display:grid;place-items:end center;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .3s}
 .sheet.open{opacity:1;pointer-events:auto}
@@ -224,6 +243,7 @@ textarea{min-height:130px;font-size:14px}
     <div class="chipA" id="aNp" hidden><span class="eq"><i></i><i></i><i></i></span><span id="aNpT"></span></div>
     <div class="chipA" id="aTm" hidden></div>
   </div>
+  <button class="fab" id="fab" aria-label="Hablar con el asistente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   <div class="aclock"><div class="t" id="aTime">--:--</div><div class="w" id="aWx"></div></div>
   <div class="anp" id="anp">
     <div class="anpBg" id="anpBg"></div>
@@ -251,7 +271,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="top">
     <button class="ask" id="ask">
       <svg class="sp" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c.3 4.9 5.1 9.7 10 10-4.9.3-9.7 5.1-10 10-.3-4.9-5.1-9.7-10-10 4.9-.3 9.7-5.1 10-10z"/></svg>
-      Pregúntale a Google
+      Habla conmigo
       <span class="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
     </button>
     <div class="ttime" id="hTime"></div>
@@ -332,7 +352,9 @@ textarea{min-height:130px;font-size:14px}
   <label>ID de cliente OAuth<input type="text" id="sCid" autocomplete="off" spellcheck="false"></label>
   <div class="row2"><button class="pill" id="bConnect">Conectar mi cuenta y traer mis listas</button></div>
   <h3 style="font-size:20px;margin:22px 0 0">Voz</h3>
-  <p class="note">Revisa si el panel puede escucharte y hablarte en esta tablet.</p>
+  <p class="note" id="gemStat"></p>
+  <label>Clave de Gemini<input type="text" id="sGem" autocomplete="off" spellcheck="false" placeholder="AQ.…"></label>
+  <p class="note">Prueba de la tablet (micrófono, voz del navegador):</p>
   <div class="row2" style="margin-top:6px"><button class="pill" id="bVoice">Probar voz</button></div>
   <pre class="note" id="vLog" style="white-space:pre-wrap;font:14px/1.6 var(--font);margin:8px 0 0"></pre>
   <h3 style="font-size:20px;margin:22px 0 0">General</h3>
@@ -345,9 +367,17 @@ textarea{min-height:130px;font-size:14px}
   <label>hasta las<input type="number" id="sN2" min="0" max="23"></label>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 19 · 30 nov 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 20 · 30 nov 2026</p>
 </div></div>
 
+<!-- ===== Asistente de voz ===== -->
+<div class="va" id="va" aria-live="polite">
+  <button class="vaX" id="vaX" aria-label="Cerrar">×</button>
+  <div class="vaOrb" id="vaOrb"><i></i><i></i><i></i></div>
+  <div class="vaState" id="vaState">Te escucho…</div>
+  <div class="vaYou" id="vaYou"></div>
+  <div class="vaAns" id="vaAns"></div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -429,10 +459,12 @@ setInterval(tick,1000);
 /* ---------- Clima (Open-Meteo) ---------- */
 const WXT={0:'Despejado',1:'Mayormente despejado',2:'Parcialmente nublado',3:'Nublado',45:'Neblina',48:'Neblina',51:'Llovizna',53:'Llovizna',55:'Llovizna',61:'Lluvia ligera',63:'Lluvia',65:'Lluvia fuerte',80:'Chubascos',81:'Chubascos',82:'Aguacero',95:'Tormenta',96:'Tormenta',99:'Tormenta'};
 const wIco=(c,day=1)=>c>=95?'storm':c>=51?'rain':c===3||c===45||c===48?'cloud':c===2?(day?'pcloud':'cloud'):(day?'sun':'moon');
+let wxSum='sin datos del clima por ahora';
 async function weather(){
   try{
     const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=10.9685&longitude=-74.7813&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FBogota&forecast_days=2');
     const j=await r.json(),c=j.current,d=j.daily,code=c.weather_code,ic=wIco(code,c.is_day);
+    wxSum=`${Math.round(c.temperature_2m)} grados, ${WXT[code]||''}; hoy máxima ${Math.round(d.temperature_2m_max[0])} y mínima ${Math.round(d.temperature_2m_min[0])}, probabilidad de lluvia ${d.precipitation_probability_max[0]??0}%`;
     $('aWx').innerHTML=`${ico(ic)}<span>${Math.round(c.temperature_2m)}°</span>`;$('anpWx').innerHTML=$('aWx').innerHTML;
     const now=Date.now(),hrs=j.hourly.time.map((t,i)=>({t:new Date(t),i})).filter(x=>x.t.getTime()>now).slice(0,5);
     $('cWx').innerHTML=`<div class="lbl">Barranquilla</div>
@@ -823,13 +855,15 @@ $('fSearch').onsubmit=async e=>{
   }catch(err){$('res').innerHTML=`<p class="note">No se pudo buscar: ${esc(String(err.message||err).slice(0,100))}</p>`}
 };
 $('res').onclick=e=>{
-  const b=e.target.closest('[data-v]');if(!b)return;const v=b.dataset.v;
+  const b=e.target.closest('[data-v]');if(!b)return;playMix(b.dataset.v);
+};
+function playMix(v){
   // Ojo: el texto viene de YouTube; se usa como texto, nunca como HTML
   cur=-2;playT0=Date.now();mixFrom=v;renderTiles();closeSheets();
   $('cMedia').classList.add('live');$('mLbl').textContent='Mix a partir de tu búsqueda';$('mT').textContent='Cargando…';$('mA').textContent='';
   const go=()=>yt.loadPlaylist({list:'RD'+v,listType:'playlist',index:0});
   ytReady?go():(pending=go);
-};
+}
 
 function renderTiles(){
   $('mTiles').innerHTML=music.map((m,i)=>`<button class="tile${i===cur?' on':''}" data-p="${i}">${m.t?`<span class="th" style="background-image:url('${esc(m.t)}')"></span>`:`<span class="ic">${ico('music')}</span>`}<span>${esc(m.n)}<small>${i===cur?'Sonando':'Toca para escuchar'}</small></span></button>`).join('')+
@@ -885,13 +919,184 @@ function stopT(){clearInterval(tInt);clearInterval(beep);beep=null;tEnd=0;$('tLe
 function openSheet(id){$(id).classList.add('open');clearTimeout(idleT)}
 function closeSheets(){document.querySelectorAll('.sheet.open').forEach(s=>s.classList.remove('open'));armIdle()}
 document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheets()}));
-$('bSet').onclick=()=>{drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
+$('bSet').onclick=()=>{gemStat();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
 $('sSave').onclick=()=>{
   cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.ori=$('sOri').checked;LS.set('ori',cfg.ori);cfg.tr=$('sTr').value;LS.set('tr',cfg.tr);cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.apps=$('sApps').value.trim()||DEF_APPS;
   gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
+  gem=$('sGem').value.replace(/\s+/g,'');LS.set('gem',gem);
   LS.set('name',cfg.name);LS.set('int',cfg.int);LS.set('idle',cfg.idle);LS.set('n1',cfg.n1);LS.set('n2',cfg.n2);LS.set('apps',cfg.apps);
   renderApps();tick();loadPhotos();closeSheets();toast('Guardado');
 };
+
+/* ---------- Asistente de voz (Gemini: escucha, entiende, actúa y responde con voz) ---------- */
+let gem=LS.get('gem',''),hist=[],histT=0,vaBusy=false,vaStop=null,vaAudio=null,brainOK=LS.get('brainM',0),ttsOK=LS.get('ttsM',0);
+const GB='https://generativelanguage.googleapis.com/v1beta/models/';
+const BRAIN=['gemini-flash-lite-latest','gemini-flash-latest','gemini-3.5-flash','gemini-2.5-flash'];
+const TTSM=['gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview','gemini-2.5-flash-preview-tts'];
+const VOICE='Aoede';
+function gemStat(){$('gemStat').textContent=gem?'Asistente listo. Toca el micrófono y habla.':'Pega aquí la clave de Gemini para activar el asistente.';$('sGem').value=gem}
+function vaShow(state,txt){const v=$('va');v.classList.add('open');v.classList.remove('listen','think','speak');if(state)v.classList.add(state);if(txt!=null)$('vaState').textContent=txt}
+function vaClose(){$('va').classList.remove('open','listen','think','speak');try{vaStop&&vaStop(true)}catch(e){}try{vaAudio&&vaAudio.pause()}catch(e){}duck(false);vaBusy=false;armIdle()}
+$('vaX').onclick=vaClose;
+let duckV=null;
+function duck(on){try{if(!yt||S()!==1&&duckV==null)return;if(on){if(duckV==null){duckV=yt.getVolume();yt.setVolume(Math.min(duckV,12))}}else if(duckV!=null){yt.setVolume(duckV);duckV=null}}catch(e){}}
+// Graba hasta que dejes de hablar (o 12 s) y devuelve WAV 16 kHz en base64
+function record(){
+  return new Promise(async(res,rej)=>{
+    let stream;
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){return rej(new Error('mic'))}
+    const ctx=new (window.AudioContext||window.webkitAudioContext)(),src=ctx.createMediaStreamSource(stream),pr=ctx.createScriptProcessor(4096,1,1);
+    const chunks=[],t0=performance.now();let floor=1,spoke=false,lastV=0,done=false;
+    const finish=(cancel)=>{if(done)return;done=true;try{pr.disconnect();src.disconnect();stream.getTracks().forEach(t=>t.stop());ctx.close()}catch(e){}
+      $('vaOrb').style.setProperty('--lv',0);vaStop=null;
+      if(cancel||!spoke)return res(null);
+      res(toWav(chunks,ctx.sampleRate));};
+    vaStop=finish;
+    pr.onaudioprocess=e=>{
+      const d=e.inputBuffer.getChannelData(0);chunks.push(new Float32Array(d));
+      let sum=0;for(let i=0;i<d.length;i++)sum+=d[i]*d[i];const rms=Math.sqrt(sum/d.length),now=performance.now()-t0;
+      if(now<400)floor=Math.min(floor,rms+.002);
+      const th=Math.max(.012,floor*3.2);
+      if(rms>th){spoke=true;lastV=now}
+      $('vaOrb').style.setProperty('--lv',Math.min(1,rms*12).toFixed(2));
+      if(spoke&&now-lastV>1200||now>12000||!spoke&&now>7000)finish(false);
+    };
+    src.connect(pr);pr.connect(ctx.destination);
+  });
+}
+function toWav(chunks,rate){
+  let n=0;chunks.forEach(c=>n+=c.length);const all=new Float32Array(n);let o=0;chunks.forEach(c=>{all.set(c,o);o+=c.length});
+  const R=16000,ratio=rate/R,len=Math.floor(n/ratio),pcm=new Int16Array(len);
+  for(let i=0;i<len;i++){const a=Math.floor(i*ratio),b=Math.min(n,Math.floor((i+1)*ratio));let s=0;for(let k=a;k<b;k++)s+=all[k];s/=Math.max(1,b-a);pcm[i]=Math.max(-1,Math.min(1,s))*0x7fff}
+  const buf=new ArrayBuffer(44+pcm.length*2),v=new DataView(buf),w=(p,t)=>{for(let i=0;i<t.length;i++)v.setUint8(p+i,t.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,R,true);v.setUint32(28,R*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);
+  new Int16Array(buf,44).set(pcm);
+  let bin='';const u8=new Uint8Array(buf);for(let i=0;i<u8.length;i+=0x8000)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
+  return btoa(bin);
+}
+async function gcall(list,okKey,start,body){
+  let last='';
+  for(let k=0;k<list.length;k++){
+    const i=(start+k)%list.length;
+    try{
+      const r=await fetch(GB+list[i]+':generateContent',{method:'POST',headers:{'x-goog-api-key':gem,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const j=await r.json();
+      if(r.ok&&j.candidates){if(i!==start)LS.set(okKey,i);return {j,i}}
+      last=(j.error&&j.error.message)||('error '+r.status);
+      if(r.status===400&&!/model|not found|not supported/i.test(last))break;
+      if(r.status===401||r.status===403)break;
+    }catch(e){last=e.message}
+  }
+  throw new Error(last);
+}
+const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+function findList(q){
+  const nq=norm(q);if(!nq)return -1;let best=-1,bs=0;
+  music.forEach((m,i)=>{const nm=norm(m.n);let sc=nm===nq?100:nm.includes(nq)||nq.includes(nm)?60:0;
+    if(!sc){const w=nq.split(' ').filter(x=>x.length>2);sc=w.filter(x=>nm.includes(x)).length*20}
+    if(sc>bs){bs=sc;best=i}});
+  return bs>=20?best:-1;
+}
+async function searchPlay(q){
+  if(!gkey)return 'No tengo conectado el buscador de YouTube.';
+  try{const r=await fetch('https://www.googleapis.com/youtube/v3/search?'+new URLSearchParams({part:'snippet',q,type:'video',videoEmbeddable:'true',videoCategoryId:'10',maxResults:'1',regionCode:'CO',key:gkey}));
+    const j=await r.json();const v=j.items&&j.items[0]&&j.items[0].id.videoId;if(!v)return 'No encontré esa música.';playMix(v);return ''}
+  catch(e){return 'No pude buscar la música.'}
+}
+function context(){
+  const d=new Date();let np='nada';try{const vd=yt&&yt.getVideoData();if(cur!==-1&&vd&&vd.title)np=`"${vd.title}" de ${(vd.author||'').replace(/ - Topic$/,'')} (${S()===1?'sonando':'en pausa'})`}catch(e){}
+  return `Fecha y hora actual: ${d.toLocaleString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'})}.
+Clima en Barranquilla: ${wxSum}.
+Música: ${np}.
+Temporizador: ${tEnd?'quedan '+fmt((tEnd-Date.now())/1000):'ninguno'}.
+Listas de música guardadas: ${music.slice(0,60).map(m=>m.n).join(' | ')||'ninguna'}.`;
+}
+const SYS=()=>`Eres "Hogar", la asistente de voz del panel de la casa de ${cfg.name||'la familia'}, en Barranquilla, Colombia. Hablas en español colombiano neutro (sin modismos de otros países), con calidez y naturalidad.
+Tu respuesta se lee en voz alta: usa de 1 a 3 frases cortas, sin listas, sin emojis, sin markdown, y escribe los números como se dicen.
+SIEMPRE llama a la función "responder" con lo que escuchaste y tu respuesta. Si te piden algo que el panel puede hacer, llama también a la función correspondiente y confirma brevemente en "respuesta".
+Para música: si mencionan una de las listas guardadas, usa poner_lista; si piden un artista, canción, género o ambiente, usa poner_musica.
+Para preguntas generales responde con lo que sabes. Si piden información en tiempo real que no tienes (noticias, resultados deportivos), dilo con honestidad. Si el audio no se entiende, pide amablemente que lo repita.
+${context()}`;
+const TOOLS=[{functionDeclarations:[
+ {name:'responder',description:'Lo que escuchaste del usuario y tu respuesta hablada.',parameters:{type:'OBJECT',properties:{escuche:{type:'STRING',description:'Transcripción de lo que dijo el usuario'},respuesta:{type:'STRING',description:'Respuesta breve que se dirá en voz alta'}},required:['escuche','respuesta']}},
+ {name:'poner_musica',description:'Busca en YouTube y reproduce música: artista, canción, álbum, género o ambiente.',parameters:{type:'OBJECT',properties:{busqueda:{type:'STRING'}},required:['busqueda']}},
+ {name:'poner_lista',description:'Reproduce una de las listas de música guardadas del usuario.',parameters:{type:'OBJECT',properties:{nombre:{type:'STRING'}},required:['nombre']}},
+ {name:'musica',description:'Controla la música que suena.',parameters:{type:'OBJECT',properties:{accion:{type:'STRING',enum:['pausar','reanudar','siguiente','anterior','detener','subir_volumen','bajar_volumen']}},required:['accion']}},
+ {name:'volumen',description:'Pone el volumen de la música en un nivel de 0 a 100.',parameters:{type:'OBJECT',properties:{nivel:{type:'NUMBER'}},required:['nivel']}},
+ {name:'temporizador',description:'Inicia un temporizador.',parameters:{type:'OBJECT',properties:{minutos:{type:'NUMBER'},segundos:{type:'NUMBER'}}}},
+ {name:'cancelar_temporizador',description:'Detiene el temporizador o la alarma.',parameters:{type:'OBJECT',properties:{}}},
+ {name:'pantalla',description:'Cambia lo que muestra el panel.',parameters:{type:'OBJECT',properties:{vista:{type:'STRING',enum:['fotos','panel','siguiente_foto']}},required:['vista']}}
+]}];
+async function act(fc){
+  const a=fc.args||{};let note='';
+  try{
+    switch(fc.name){
+      case 'poner_musica':note=await searchPlay(a.busqueda||'');break;
+      case 'poner_lista':{const i=findList(a.nombre);if(i>=0)playList(i);else{note=await searchPlay(a.nombre||'')}break}
+      case 'musica':{const x=a.accion;
+        if(x==='pausar')yt.pauseVideo();else if(x==='reanudar')yt.playVideo();else if(x==='siguiente')yt.nextVideo();else if(x==='anterior')yt.previousVideo();else if(x==='detener')endSession();
+        else{const base=duckV!=null?duckV:yt.getVolume(),nv=Math.max(0,Math.min(100,base+(x==='subir_volumen'?20:-20)));if(duckV!=null)duckV=nv;else yt.setVolume(nv)}
+        break}
+      case 'volumen':{const nv=Math.max(0,Math.min(100,Math.round(a.nivel)));if(duckV!=null)duckV=nv;else yt.setVolume(nv);break}
+      case 'temporizador':{const m=(+a.minutos||0)+(+a.segundos||0)/60;if(m>0)startT(m);break}
+      case 'cancelar_temporizador':stopT();break;
+      case 'pantalla':a.vista==='fotos'?setTimeout(showAmb,2500):a.vista==='panel'?showHub():next();break;
+    }
+  }catch(e){note='No pude hacer eso.'}
+  return note;
+}
+async function speak(text){
+  const body={contents:[{parts:[{text:'Dilo con voz cálida y natural, en español de Colombia: '+text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}}};
+  const {j}=await gcall(TTSM,'ttsM',ttsOK,body);
+  const p=j.candidates[0].content.parts.find(x=>x.inlineData).inlineData;let bytes=Uint8Array.from(atob(p.data),c=>c.charCodeAt(0)),type=p.mimeType||'audio/wav';
+  if(/L16|pcm/i.test(type)){ // PCM sin cabecera: le pongo cabecera WAV
+    const rate=+(type.match(/rate=(\d+)/)||[0,24000])[1],h=new ArrayBuffer(44),v=new DataView(h),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+    w(0,'RIFF');v.setUint32(4,36+bytes.length,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,bytes.length,true);
+    const all=new Uint8Array(44+bytes.length);all.set(new Uint8Array(h));all.set(bytes,44);bytes=all;type='audio/wav';
+  }
+  const url=URL.createObjectURL(new Blob([bytes],{type}));
+  vaAudio=new Audio(url);
+  await new Promise(r=>{vaAudio.onended=r;vaAudio.onerror=r;vaAudio.play().catch(r)});
+  URL.revokeObjectURL(url);
+}
+async function assistantVoice(){
+  if(vaBusy)return;vaBusy=true;clearTimeout(idleT);
+  try{ac=ac||new AudioContext();ac.resume()}catch(e){}
+  $('vaYou').textContent='';$('vaAns').textContent='';
+  if(!gem){vaShow('', 'Falta la clave de Gemini');$('vaAns').textContent='Ábrela en Ajustes → Voz y pégala ahí.';vaBusy=false;return}
+  if(Date.now()-histT>4*60e3)hist=[];
+  duck(true);vaShow('listen','Te escucho…');
+  let wav;
+  try{wav=await record()}catch(e){vaShow('','No tengo acceso al micrófono');$('vaAns').textContent='Revisa el permiso de micrófono en Fully.';duck(false);vaBusy=false;return}
+  if(!$('va').classList.contains('open')){vaBusy=false;return}
+  if(!wav){vaShow('','No te escuché');$('vaAns').textContent='Toca el micrófono e inténtalo otra vez.';duck(false);vaBusy=false;setTimeout(()=>{if(!vaBusy)vaClose()},3000);return}
+  vaShow('think','Pensando…');
+  try{
+    const body={systemInstruction:{parts:[{text:SYS()}]},contents:[...hist,{role:'user',parts:[{inlineData:{mimeType:'audio/wav',data:wav}}]}],tools:TOOLS,toolConfig:{functionCallingConfig:{mode:'ANY'}}};
+    const {j}=await gcall(BRAIN,'brainM',brainOK,body);
+    const calls=(j.candidates[0].content.parts||[]).filter(p=>p.functionCall).map(p=>p.functionCall);
+    const r=calls.find(c=>c.name==='responder')||{args:{}};
+    let heard=r.args.escuche||'',ans=r.args.respuesta||'';
+    if(!$('va').classList.contains('open')){vaBusy=false;return}
+    $('vaYou').textContent=heard?'“'+heard+'”':'';
+    for(const c of calls)if(c.name!=='responder'){const n=await act(c);if(n)ans=n}
+    if(!ans)ans='Listo.';
+    $('vaAns').textContent=ans;
+    hist.push({role:'user',parts:[{text:heard||'(audio)'}]},{role:'model',parts:[{text:ans}]});hist=hist.slice(-8);histT=Date.now();
+    vaShow('speak','');
+    try{await speak(ans)}catch(e){$('vaState').textContent='(No pude generar la voz)'}
+    if(!$('va').classList.contains('open')){vaBusy=false;return}
+    duck(false);vaShow('',' ');
+    setTimeout(()=>{if($('va').classList.contains('open')&&!$('va').classList.contains('listen'))vaClose()},3500);
+  }catch(e){
+    vaShow('','Algo falló');$('vaAns').textContent=/quota|exhaust|429|demand/i.test(e.message)?'Gemini está ocupado en este momento. Inténtalo en un minuto.':'No pude conectarme con Gemini: '+String(e.message).slice(0,120);
+    duck(false);
+  }
+  vaBusy=false;
+}
+$('ask').onclick=assistantVoice;
+$('fab').addEventListener('click',e=>{e.stopPropagation();assistantVoice()});
+$('sGem').onchange=()=>{gem=$('sGem').value.replace(/\s+/g,'');LS.set('gem',gem);gemStat()};
 
 /* ---------- Prueba de voz: qué puede hacer esta tablet ---------- */
 $('bVoice').onclick=async()=>{

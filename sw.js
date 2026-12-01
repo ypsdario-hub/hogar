@@ -1,5 +1,5 @@
 // Guarda el panel para que abra rápido y funcione aunque se caiga el internet.
-const CACHE = 'hogar-v19';
+const CACHE = 'hogar-v20';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
