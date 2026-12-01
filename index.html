@@ -373,7 +373,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 23 · 30 nov 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 24 · 30 nov 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -460,7 +460,13 @@ function brightTick(night){
   setBr(awake?Math.max(lvl,Math.round(.25*255)):lvl);
 }
 $('bBr').onclick=()=>{
-  if(!hasFB())return toast('Primero activa la interfaz de JavaScript en Fully (requiere PLUS)');
+  const st=$('brStat');
+  if(!window.fully){st.textContent='⚠️ Fully no está dando acceso al panel. Activa Settings → Advanced Web Settings → Enable JavaScript Interface y luego cierra y abre Fully.';return}
+  if(typeof fully.setScreenBrightness!=='function'){st.textContent='⚠️ La interfaz de Fully está activa pero no trae control de brillo en esta versión.';return}
+  let before;try{before=fully.getScreenBrightness()}catch(e){before='?'}
+  st.textContent=`Brillo actual: ${before}. Bajando…`;
+  setTimeout(()=>{let now;try{now=fully.getScreenBrightness()}catch(e){now='?'}
+    st.textContent=`Brillo antes: ${before} · ahora: ${now}. `+(String(now)===String(before)?'⚠️ No cambió: dale a Fully el permiso de Android "Modificar la configuración del sistema".':'✓ El control de brillo funciona.')},3800);
   cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));brTest=Date.now()+5200;
   const lvl=Math.max(1,Math.round(cfg.nb/100*255));brNow=null;setBr(lvl);
   setTimeout(()=>{brTest=0;brNow=null;brightTick(document.body.classList.contains('night'))},5200);
