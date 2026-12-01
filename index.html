@@ -102,6 +102,9 @@ body.night .ph,body.night .blur{opacity:0!important}body.night .leak{display:non
 body.night .aclock{left:50%;bottom:50%;transform:translate(-50%,50%);flex-direction:column;align-items:center;gap:6px;color:#9aa0a6}
 body.night .aclock .t{font-size:clamp(90px,16vw,180px);font-weight:300}
 body.night .vig{display:none}
+body.night .aclock .w svg{filter:grayscale(1) brightness(.75)}
+body.night.late .aclock{opacity:.7}
+body.night.hub #hub{filter:brightness(.8) sepia(.15)}
 /* ---------- Hub (panel) ---------- */
 #hub{position:fixed;inset:0;background:var(--bg);opacity:0;pointer-events:none;transform:scale(1.03);transition:opacity .45s var(--ease),transform .55s var(--ease);display:flex;flex-direction:column;padding:max(2.4vh,14px) max(3vw,18px) max(2.4vh,14px)}
 #hub::before{content:"";position:absolute;inset:0;background:var(--photo,none) center/cover;filter:blur(60px) saturate(1.2);opacity:.28;transform:scale(1.2);pointer-events:none}
@@ -365,9 +368,12 @@ textarea{min-height:130px;font-size:14px}
   <label>Volver a las fotos tras (segundos sin tocar)<input type="number" id="sIdle" min="10" max="600"></label>
   <label>Modo noche de las<input type="number" id="sN1" min="0" max="23"></label>
   <label>hasta las<input type="number" id="sN2" min="0" max="23"></label>
+  <label>Brillo de la pantalla en la noche (%)<input type="number" id="sNb" min="1" max="100"></label>
+  <p class="note" id="brStat"></p>
+  <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 22 · 30 nov 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 23 · 30 nov 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -390,7 +396,7 @@ YouTube | com.google.android.youtube | https://www.youtube.com
 Google Fotos | com.google.android.apps.photos | https://photos.google.com
 Calendario | com.google.android.calendar | https://calendar.google.com
 Spotify | com.spotify.music | https://open.spotify.com`;
-const cfg={name:LS.get('name','Rubén'),int:LS.get('int',20),idle:LS.get('idle',45),n1:LS.get('n1',22),n2:LS.get('n2',6),back:LS.get('mBack',0),ori:LS.get('ori',true),tr:LS.get('tr','mix'),apps:LS.get('apps',DEF_APPS)};
+const cfg={name:LS.get('name','Rubén'),int:LS.get('int',20),idle:LS.get('idle',45),n1:LS.get('n1',22),n2:LS.get('n2',6),back:LS.get('mBack',0),ori:LS.get('ori',true),nb:LS.get('nb',5),tr:LS.get('tr','mix'),apps:LS.get('apps',DEF_APPS)};
 let toastT;function toast(m){$('toast').textContent=m;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 
 /* ---------- Iconos ---------- */
@@ -432,6 +438,33 @@ $('ask').onclick=assistant;
 /* ---------- Modo ambiente / hub ---------- */
 let idleT;
 // El botón Atrás de Android vuelve a las fotos (o cierra una hoja abierta)
+/* ---------- Brillo real de la pantalla (requiere Fully PLUS con la interfaz de JavaScript) ---------- */
+const hasFB=()=>{try{return !!(window.fully&&typeof fully.setScreenBrightness==='function')}catch(e){return false}};
+let brNow=null,brRamp=null,brTest=0;
+function brStat(){$('brStat').textContent=hasFB()?'Control de brillo activo: de noche la pantalla baja sola y de día vuelve a tu brillo normal.':'Para que el panel controle el brillo: Fully PLUS y, en Fully, Advanced Web Settings → Enable JavaScript Interface.'}
+function setBr(target){
+  // baja o sube el brillo poco a poco (en ~3 s) para que no sea brusco
+  if(!hasFB()||target===brNow)return;
+  clearInterval(brRamp);
+  let from;try{from=fully.getScreenBrightness()}catch(e){from=-1}
+  brNow=target;
+  if(target<0||from<0||!isFinite(from)){try{fully.setScreenBrightness(target)}catch(e){}return}
+  const steps=12;let k=0;
+  brRamp=setInterval(()=>{k++;const v=Math.round(from+(target-from)*k/steps);try{fully.setScreenBrightness(v)}catch(e){}if(k>=steps)clearInterval(brRamp)},250);
+}
+function brightTick(night){
+  if(!hasFB()||Date.now()<brTest)return;
+  const lvl=Math.max(1,Math.round(cfg.nb/100*255));
+  if(!night)return setBr(-1);
+  const awake=document.body.classList.contains('hub')||$('va').classList.contains('open');
+  setBr(awake?Math.max(lvl,Math.round(.25*255)):lvl);
+}
+$('bBr').onclick=()=>{
+  if(!hasFB())return toast('Primero activa la interfaz de JavaScript en Fully (requiere PLUS)');
+  cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));brTest=Date.now()+5200;
+  const lvl=Math.max(1,Math.round(cfg.nb/100*255));brNow=null;setBr(lvl);
+  setTimeout(()=>{brTest=0;brNow=null;brightTick(document.body.classList.contains('night'))},5200);
+};
 function showHub(){if(!document.body.classList.contains('hub')){try{history.pushState({hub:1},'')}catch(e){}}document.body.classList.add('hub');armIdle()}
 function showAmb(){if(document.body.classList.contains('hub')&&history.state&&history.state.hub){history.back();return}document.body.classList.remove('hub');closeSheets()}
 addEventListener('popstate',()=>{
@@ -453,6 +486,8 @@ function tick(){
   $('greet').textContent=`${g}${cfg.name?', '+cfg.name:''}`;
   const n=cfg.n1>cfg.n2?(h>=cfg.n1||h<cfg.n2):(h>=cfg.n1&&h<cfg.n2);
   document.body.classList.toggle('night',n);
+  document.body.classList.toggle('late',n&&h>=0&&h<5);
+  brightTick(n);
 }
 setInterval(tick,1000);
 
@@ -919,9 +954,9 @@ function stopT(){clearInterval(tInt);clearInterval(beep);beep=null;tEnd=0;$('tLe
 function openSheet(id){$(id).classList.add('open');clearTimeout(idleT)}
 function closeSheets(){document.querySelectorAll('.sheet.open').forEach(s=>s.classList.remove('open'));armIdle()}
 document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheets()}));
-$('bSet').onclick=()=>{gemStat();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sApps').value=cfg.apps;openSheet('shSet')};
+$('bSet').onclick=()=>{gemStat();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sNb').value=cfg.nb;brStat();$('sApps').value=cfg.apps;openSheet('shSet')};
 $('sSave').onclick=()=>{
-  cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.ori=$('sOri').checked;LS.set('ori',cfg.ori);cfg.tr=$('sTr').value;LS.set('tr',cfg.tr);cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.apps=$('sApps').value.trim()||DEF_APPS;
+  cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.ori=$('sOri').checked;LS.set('ori',cfg.ori);cfg.tr=$('sTr').value;LS.set('tr',cfg.tr);cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));LS.set('nb',cfg.nb);brNow=null;cfg.apps=$('sApps').value.trim()||DEF_APPS;
   gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
   gem=$('sGem').value.replace(/\s+/g,'');LS.set('gem',gem);
   LS.set('name',cfg.name);LS.set('int',cfg.int);LS.set('idle',cfg.idle);LS.set('n1',cfg.n1);LS.set('n2',cfg.n2);LS.set('apps',cfg.apps);
