@@ -367,7 +367,7 @@ textarea{min-height:130px;font-size:14px}
   <label>hasta las<input type="number" id="sN2" min="0" max="23"></label>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 20 · 30 nov 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 21 · 30 nov 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -1046,7 +1046,7 @@ async function act(fc){
   return note;
 }
 async function speak(text){
-  const body={contents:[{parts:[{text:'Dilo con voz cálida y natural, en español de Colombia: '+text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}}};
+  const body={contents:[{parts:[{text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}}};
   const {j}=await gcall(TTSM,'ttsM',ttsOK,body);
   const p=j.candidates[0].content.parts.find(x=>x.inlineData).inlineData;let bytes=Uint8Array.from(atob(p.data),c=>c.charCodeAt(0)),type=p.mimeType||'audio/wav';
   if(/L16|pcm/i.test(type)){ // PCM sin cabecera: le pongo cabecera WAV
