@@ -331,6 +331,10 @@ textarea{min-height:130px;font-size:14px}
   <label>Clave de API de YouTube<input type="text" id="sKey" autocomplete="off" spellcheck="false"></label>
   <label>ID de cliente OAuth<input type="text" id="sCid" autocomplete="off" spellcheck="false"></label>
   <div class="row2"><button class="pill" id="bConnect">Conectar mi cuenta y traer mis listas</button></div>
+  <h3 style="font-size:20px;margin:22px 0 0">Voz</h3>
+  <p class="note">Revisa si el panel puede escucharte y hablarte en esta tablet.</p>
+  <div class="row2" style="margin-top:6px"><button class="pill" id="bVoice">Probar voz</button></div>
+  <pre class="note" id="vLog" style="white-space:pre-wrap;font:14px/1.6 var(--font);margin:8px 0 0"></pre>
   <h3 style="font-size:20px;margin:22px 0 0">General</h3>
   <label>Tu nombre (para el saludo)<input type="text" id="sName" maxlength="24"></label>
   <label class="chk"><input type="checkbox" id="sOri"> Combinar fotos verticales de a dos (efecto origami)</label>
@@ -341,7 +345,7 @@ textarea{min-height:130px;font-size:14px}
   <label>hasta las<input type="number" id="sN2" min="0" max="23"></label>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 18 · 30 nov 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 19 · 30 nov 2026</p>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -489,6 +493,7 @@ const pick=(arr,last)=>{let k;do{k=arr[Math.floor(Math.random()*arr.length)]}whi
 // Arma las "diapositivas": las horizontales solas y las verticales de a dos
 function buildSlides(){
   const P=[],L=[];photos.forEach((p,i)=>(p.portrait?P:L).push(i));
+  for(let i=P.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[P[i],P[j]]=[P[j],P[i]]}
   const sl=L.map(i=>[i]);
   if(cfg.ori){for(let i=0;i+1<P.length;i+=2)sl.push([P[i],P[i+1]]);if(P.length%2)sl.push([P[P.length-1]])}
   else P.forEach(i=>sl.push([i]));
@@ -538,7 +543,13 @@ function swap(el,old,run){
 }
 function next(){
   if(!photos.length||!slides.length)return;
-  idx=(idx+1)%slides.length;const sl=slides[idx],back=front==='pa'?'pb':'pa',el=$(back),old=$(front);
+  idx++;
+  if(idx>=slides.length){ // vuelta nueva: otro orden y otras parejas, sin repetir la última foto
+    const last=String(slides[slides.length-1]);buildSlides();
+    if(slides.length>1&&String(slides[0])===last)slides.push(slides.shift());
+    idx=0;
+  }
+  const sl=slides[idx],back=front==='pa'?'pb':'pa',el=$(back),old=$(front);
   front=back;
   if(sl.length===2)return nextPair(sl,el,old);
   const u=urls[sl[0]],port=!!photos[sl[0]].portrait;
@@ -880,6 +891,41 @@ $('sSave').onclick=()=>{
   gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
   LS.set('name',cfg.name);LS.set('int',cfg.int);LS.set('idle',cfg.idle);LS.set('n1',cfg.n1);LS.set('n2',cfg.n2);LS.set('apps',cfg.apps);
   renderApps();tick();loadPhotos();closeSheets();toast('Guardado');
+};
+
+/* ---------- Prueba de voz: qué puede hacer esta tablet ---------- */
+$('bVoice').onclick=async()=>{
+  const out=[],show=()=>{$('vLog').textContent=out.join('\n')},add=t=>{out.push(t);show()};
+  $('bVoice').disabled=true;out.length=0;
+  add('Navegador: '+(navigator.userAgent.match(/(Chrome|wv)[^ )]*/g)||[]).join(' ')+(window.fully?' · Fully JS activo':''));
+  // 1) Hablar
+  if('speechSynthesis' in window){
+    let v=speechSynthesis.getVoices();
+    if(!v.length)await new Promise(r=>{speechSynthesis.onvoiceschanged=r;setTimeout(r,2500)});
+    v=speechSynthesis.getVoices();const es=v.filter(x=>/^es/i.test(x.lang));
+    add(`🔊 Hablar: disponible · ${v.length} voces (${es.length} en español${es.length?': '+es.slice(0,3).map(x=>x.name+' '+x.lang).join(', '):''})`);
+    try{const u=new SpeechSynthesisUtterance('Hola Rubén, ¿me escuchas?');u.lang='es-CO';if(es[0])u.voice=es.find(x=>/CO|US|419|MX/.test(x.lang))||es[0];
+      let spoke=false;u.onstart=()=>{spoke=true};speechSynthesis.speak(u);
+      await new Promise(r=>setTimeout(r,2500));add(spoke?'   → Debiste oír: "Hola Rubén, ¿me escuchas?"':'   → No arrancó a hablar');}catch(e){add('   → Error al hablar: '+e.message)}
+  }else add('🔊 Hablar: NO disponible en este navegador');
+  // 2) Micrófono
+  let micOk=false;
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});micOk=true;st.getTracks().forEach(t=>t.stop());add('🎙️ Micrófono: permitido')}
+  catch(e){add('🎙️ Micrófono: '+(navigator.mediaDevices?'bloqueado ('+(e.name||e.message)+')':'NO disponible'))}
+  // 3) Escuchar (reconocimiento de voz)
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){add('👂 Reconocimiento de voz: NO disponible en este navegador')}
+  else{
+    add('👂 Reconocimiento de voz: existe. Di algo en los próximos 6 segundos…');
+    await new Promise(res=>{
+      try{const r=new SR();r.lang='es-CO';r.interimResults=false;r.maxAlternatives=1;let got=false;
+        r.onresult=e=>{got=true;add('   → Entendí: "'+e.results[0][0].transcript+'"')};
+        r.onerror=e=>{add('   → Error: '+e.error)};r.onend=()=>{if(!got)add('   → No entendí nada');res()};
+        r.start();setTimeout(()=>{try{r.stop()}catch(_){}},6000);
+      }catch(e){add('   → Error al iniciar: '+e.message);res()}
+    });
+  }
+  add('\nListo. Mándale una foto de esto a Claude.');$('bVoice').disabled=false;
 };
 
 /* ---------- Pantalla encendida, app instalable ---------- */
