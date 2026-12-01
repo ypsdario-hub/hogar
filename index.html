@@ -369,11 +369,12 @@ textarea{min-height:130px;font-size:14px}
   <label>Modo noche de las<input type="number" id="sN1" min="0" max="23"></label>
   <label>hasta las<input type="number" id="sN2" min="0" max="23"></label>
   <label>Brillo de la pantalla en la noche (%)<input type="number" id="sNb" min="1" max="100"></label>
+  <label>Brillo de la pantalla en el día (%)<input type="number" id="sDb" min="5" max="100"></label>
   <p class="note" id="brStat"></p>
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 24 · 30 nov 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 25 · 30 nov 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -396,7 +397,7 @@ YouTube | com.google.android.youtube | https://www.youtube.com
 Google Fotos | com.google.android.apps.photos | https://photos.google.com
 Calendario | com.google.android.calendar | https://calendar.google.com
 Spotify | com.spotify.music | https://open.spotify.com`;
-const cfg={name:LS.get('name','Rubén'),int:LS.get('int',20),idle:LS.get('idle',45),n1:LS.get('n1',22),n2:LS.get('n2',6),back:LS.get('mBack',0),ori:LS.get('ori',true),nb:LS.get('nb',5),tr:LS.get('tr','mix'),apps:LS.get('apps',DEF_APPS)};
+const cfg={name:LS.get('name','Rubén'),int:LS.get('int',20),idle:LS.get('idle',45),n1:LS.get('n1',22),n2:LS.get('n2',6),back:LS.get('mBack',0),ori:LS.get('ori',true),nb:LS.get('nb',5),db:LS.get('db',70),tr:LS.get('tr','mix'),apps:LS.get('apps',DEF_APPS)};
 let toastT;function toast(m){$('toast').textContent=m;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 
 /* ---------- Iconos ---------- */
@@ -448,14 +449,15 @@ function setBr(target){
   clearInterval(brRamp);
   let from;try{from=fully.getScreenBrightness()}catch(e){from=-1}
   brNow=target;
-  if(target<0||from<0||!isFinite(from)){try{fully.setScreenBrightness(target)}catch(e){}return}
+  if(from<0||!isFinite(from)){try{fully.setScreenBrightness(target)}catch(e){}return}
   const steps=12;let k=0;
   brRamp=setInterval(()=>{k++;const v=Math.round(from+(target-from)*k/steps);try{fully.setScreenBrightness(v)}catch(e){}if(k>=steps)clearInterval(brRamp)},250);
 }
 function brightTick(night){
   if(!hasFB()||Date.now()<brTest)return;
   const lvl=Math.max(1,Math.round(cfg.nb/100*255));
-  if(!night)return setBr(-1);
+  const day=Math.round(cfg.db/100*255);
+  if(!night)return setBr(day);
   const awake=document.body.classList.contains('hub')||$('va').classList.contains('open');
   setBr(awake?Math.max(lvl,Math.round(.25*255)):lvl);
 }
@@ -463,14 +465,14 @@ $('bBr').onclick=()=>{
   const st=$('brStat');
   if(!window.fully){st.textContent='⚠️ Fully no está dando acceso al panel. Activa Settings → Advanced Web Settings → Enable JavaScript Interface y luego cierra y abre Fully.';return}
   if(typeof fully.setScreenBrightness!=='function'){st.textContent='⚠️ La interfaz de Fully está activa pero no trae control de brillo en esta versión.';return}
-  let before;try{before=fully.getScreenBrightness()}catch(e){before='?'}
-  st.textContent=`Brillo actual: ${before}. Bajando…`;
-  setTimeout(()=>{let now;try{now=fully.getScreenBrightness()}catch(e){now='?'}
-    st.textContent=`Brillo antes: ${before} · ahora: ${now}. `+(String(now)===String(before)?'⚠️ No cambió: dale a Fully el permiso de Android "Modificar la configuración del sistema".':'✓ El control de brillo funciona.')},3800);
-  cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));brTest=Date.now()+5200;
-  const lvl=Math.max(1,Math.round(cfg.nb/100*255));brNow=null;setBr(lvl);
-  setTimeout(()=>{brTest=0;brNow=null;brightTick(document.body.classList.contains('night'))},5200);
+  cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));cfg.db=Math.max(5,Math.min(100,+$('sDb').value||70));
+  const lvl=Math.max(1,Math.round(cfg.nb/100*255));brTest=Date.now()+5600;brNow=null;setBr(lvl);
+  st.textContent='Bajando al brillo de noche por 5 segundos…';
+  setTimeout(()=>{let now;try{now=Math.round(fully.getScreenBrightness())}catch(e){now='?'}
+    st.textContent=Math.abs(now-lvl)<=3?'✓ El control de brillo funciona. Volviendo al brillo normal…':`⚠️ El brillo quedó en ${now} y debía ser ${lvl}: dale a Fully el permiso de Android "Modificar la configuración del sistema".`},3600);
+  setTimeout(()=>{brTest=0;brNow=null;brightTick(document.body.classList.contains('night'))},5600);
 };
+
 function showHub(){if(!document.body.classList.contains('hub')){try{history.pushState({hub:1},'')}catch(e){}}document.body.classList.add('hub');armIdle()}
 function showAmb(){if(document.body.classList.contains('hub')&&history.state&&history.state.hub){history.back();return}document.body.classList.remove('hub');closeSheets()}
 addEventListener('popstate',()=>{
@@ -960,9 +962,9 @@ function stopT(){clearInterval(tInt);clearInterval(beep);beep=null;tEnd=0;$('tLe
 function openSheet(id){$(id).classList.add('open');clearTimeout(idleT)}
 function closeSheets(){document.querySelectorAll('.sheet.open').forEach(s=>s.classList.remove('open'));armIdle()}
 document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheets()}));
-$('bSet').onclick=()=>{gemStat();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sNb').value=cfg.nb;brStat();$('sApps').value=cfg.apps;openSheet('shSet')};
+$('bSet').onclick=()=>{gemStat();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sNb').value=cfg.nb;$('sDb').value=cfg.db;brStat();$('sApps').value=cfg.apps;openSheet('shSet')};
 $('sSave').onclick=()=>{
-  cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.ori=$('sOri').checked;LS.set('ori',cfg.ori);cfg.tr=$('sTr').value;LS.set('tr',cfg.tr);cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));LS.set('nb',cfg.nb);brNow=null;cfg.apps=$('sApps').value.trim()||DEF_APPS;
+  cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.ori=$('sOri').checked;LS.set('ori',cfg.ori);cfg.tr=$('sTr').value;LS.set('tr',cfg.tr);cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));LS.set('nb',cfg.nb);cfg.db=Math.max(5,Math.min(100,+$('sDb').value||70));LS.set('db',cfg.db);brNow=null;cfg.apps=$('sApps').value.trim()||DEF_APPS;
   gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
   gem=$('sGem').value.replace(/\s+/g,'');LS.set('gem',gem);
   LS.set('name',cfg.name);LS.set('int',cfg.int);LS.set('idle',cfg.idle);LS.set('n1',cfg.n1);LS.set('n2',cfg.n2);LS.set('apps',cfg.apps);
