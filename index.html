@@ -375,7 +375,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 27 · 4 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 28 · 4 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -702,7 +702,13 @@ window.onYouTubeIframeAPIReady=()=>{
     events:{onReady:()=>{ytReady=true;if(pending){const p=pending;pending=null;p()}},onStateChange:e=>{
       // aleatorio: se aplica cuando la lista ya cargó (en la tablet puede tardar)
       if(shufPending&&e&&e.data===1){shufPending=false;try{yt.setShuffle(true);yt.nextVideo()}catch(_){}}
-      mediaUpdate();clearTimeout(endT);if(e&&e.data===0)endT=setTimeout(()=>{if(S()===0)endSession()},2500)},onError:()=>{try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}else yt.nextVideo()}catch(e){}}}});
+      // lista: que vuelva a empezar al terminar, como en YouTube Music
+      if(e&&e.data===1&&cur!==-1){try{const pl=yt.getPlaylist();if(pl&&pl.length>1)yt.setLoop(true)}catch(_){}}
+      mediaUpdate();clearTimeout(endT);
+      // Al terminar una canción: si es una lista, pasa a la siguiente (la tablet a veces no avanza sola o tarda);
+      // solo se apaga si era una canción suelta
+      if(e&&e.data===0)endT=setTimeout(()=>{if(S()!==0)return;let pl=null;try{pl=yt.getPlaylist()}catch(_){}
+        if(cur!==-1&&pl&&pl.length>1){try{yt.nextVideo()}catch(_){}endT=setTimeout(()=>{if(S()===0)endSession()},15000)}else endSession()},1500)},onError:()=>{try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}else yt.nextVideo()}catch(e){}}}});
 };
 (()=>{const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{$('mA').textContent='Sin conexión con YouTube'};document.head.appendChild(s)})();
 function playList(i){
