@@ -375,7 +375,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 26 · 4 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 27 · 4 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -686,7 +686,7 @@ async function renderThumbs(){
 $('thumbs').onclick=async e=>{const b=e.target.closest('button');if(b){const p=photos.find(p=>String(p.id)===b.dataset.id);if(p){await del(p.id);loadPhotos()}}};
 
 /* ---------- Música: reproductor de YouTube dentro del panel ---------- */
-let music=LS.get('music',[]),editing=-1,cur=-1,yt=null,ytReady=false,pending=null,shuffle=LS.get('shuf',false),playT0=0;
+let shufPending=false,music=LS.get('music',[]),editing=-1,cur=-1,yt=null,ytReady=false,pending=null,shuffle=LS.get('shuf',false),playT0=0;
 if(!Array.isArray(music))music=[];music=music.filter(Boolean);
 function parseYT(raw){
   try{const u=new URL(raw.trim()),host=u.hostname.replace(/^(www|m|music)\./,'');
@@ -699,19 +699,38 @@ function parseYT(raw){
 window.onYouTubeIframeAPIReady=()=>{
   const W=Math.round($('art').clientHeight*16/9)||360,H=$('art').clientHeight||204;
   yt=new YT.Player('ytp',{width:W,height:H,playerVars:{playsinline:1,controls:0,rel:0,iv_load_policy:3,fs:0,disablekb:1},
-    events:{onReady:()=>{ytReady=true;if(pending){const p=pending;pending=null;p()}},onStateChange:e=>{mediaUpdate();clearTimeout(endT);if(e&&e.data===0)endT=setTimeout(()=>{if(S()===0)endSession()},2500)},onError:()=>{try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}else yt.nextVideo()}catch(e){}}}});
+    events:{onReady:()=>{ytReady=true;if(pending){const p=pending;pending=null;p()}},onStateChange:e=>{
+      // aleatorio: se aplica cuando la lista ya cargó (en la tablet puede tardar)
+      if(shufPending&&e&&e.data===1){shufPending=false;try{yt.setShuffle(true);yt.nextVideo()}catch(_){}}
+      mediaUpdate();clearTimeout(endT);if(e&&e.data===0)endT=setTimeout(()=>{if(S()===0)endSession()},2500)},onError:()=>{try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}else yt.nextVideo()}catch(e){}}}});
 };
 (()=>{const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{$('mA').textContent='Sin conexión con YouTube'};document.head.appendChild(s)})();
 function playList(i){
-  const m=music[i],id=m&&parseYT(m.u);if(!id)return;
-  cur=i;playT0=Date.now();renderTiles();
+  const m=music[i],id=m&&parseYT(m.u);if(!id)return toast('El enlace de esta lista no sirve. Mantenla presionada para corregirlo');
+  cur=i;mixFrom=null;shufPending=!!(id.list&&shuffle);playT0=Date.now();renderTiles();
   $('mLbl').textContent=m.n;$('mT').textContent='Cargando…';$('mA').textContent='';$('cMedia').classList.add('live');
   const go=()=>{
-    if(id.list){yt.loadPlaylist({list:id.list,listType:'playlist',index:0});setTimeout(()=>{try{yt.setShuffle(shuffle);if(shuffle){yt.nextVideo()}}catch(e){}},1500)}
+    try{yt.setShuffle(false)}catch(e){}
+    if(id.list)yt.loadPlaylist({list:id.list,listType:'playlist',index:0});
     else yt.loadVideoById(id.v);
   };
   ytReady?go():(pending=go);
-  setTimeout(()=>{try{if(yt&&yt.getPlayerState()!==1&&cur===i)toast('Si no suena, toca ▶')}catch(e){}},5000);
+  checkPlay(i,id,m,0);
+}
+// Revisa que la lista de verdad arrancó; si YouTube no la deja sonar aquí, lo dice claro en vez de quedarse en "Cargando…"
+function checkPlay(i,id,m,n){
+  setTimeout(()=>{
+    if(cur!==i)return;const st=S();if(st===1)return;
+    if(st===3&&n<2)return checkPlay(i,id,m,n+1); // todavía cargando (internet lento)
+    let pl=null;try{pl=yt.getPlaylist()}catch(e){}
+    if(id.list&&(!pl||!pl.length)){
+      endSession();
+      toast(m.priv?'Esta lista es privada. En YouTube ponla como "No listada" para que suene aquí':'YouTube no deja poner esta lista dentro del panel (pasa con los mix personales y "Me gusta")');
+      return;
+    }
+    if(n===0){try{yt.playVideo()}catch(e){}return checkPlay(i,id,m,1)} // quedó quieta: un empujón
+    toast('Si no suena, toca ▶');
+  },n?5000:8000);
 }
 let lastPlay=0,artId='';const mmss=x=>{x=Math.max(0,Math.floor(x||0));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
 const S=()=>{try{return yt?yt.getPlayerState():-1}catch(e){return -1}};
@@ -930,12 +949,12 @@ function playMix(v){
   // Ojo: el texto viene de YouTube; se usa como texto, nunca como HTML
   cur=-2;playT0=Date.now();mixFrom=v;renderTiles();closeSheets();
   $('cMedia').classList.add('live');$('mLbl').textContent='Mix a partir de tu búsqueda';$('mT').textContent='Cargando…';$('mA').textContent='';
-  const go=()=>yt.loadPlaylist({list:'RD'+v,listType:'playlist',index:0});
+  const go=()=>{shufPending=false;try{yt.setShuffle(false)}catch(e){}yt.loadPlaylist({list:'RD'+v,listType:'playlist',index:0})};
   ytReady?go():(pending=go);
 }
 
 function renderTiles(){
-  $('mTiles').innerHTML=music.map((m,i)=>`<button class="tile${i===cur?' on':''}" data-p="${i}">${m.t?`<span class="th" style="background-image:url('${esc(m.t)}')"></span>`:`<span class="ic">${ico('music')}</span>`}<span>${esc(m.n)}<small>${i===cur?'Sonando':'Toca para escuchar'}</small></span></button>`).join('')+
+  $('mTiles').innerHTML=music.map((m,i)=>`<button class="tile${i===cur?' on':''}" data-p="${i}">${m.t?`<span class="th" style="background-image:url('${esc(m.t)}')"></span>`:`<span class="ic">${ico('music')}</span>`}<span>${esc(m.n)}<small>${i===cur?'Sonando':m.priv?'Privada: puede no sonar':'Toca para escuchar'}</small></span></button>`).join('')+
     `<button class="tile add" data-e="-1"><span class="ic">${ico('plus')}</span><span>Agregar lista</span></button>`;
 }
 function editList(i){
@@ -946,11 +965,22 @@ document.addEventListener('click',e=>{
   const p=e.target.closest('[data-p]');if(p)return playList(+p.dataset.p);
   const ed=e.target.closest('[data-e]');if(ed)return editList(+ed.dataset.e);
 });
-// mantener presionada una lista = editarla
-let pressT;
-$('mTiles').addEventListener('pointerdown',e=>{const t=e.target.closest('[data-p]');if(!t)return;pressT=setTimeout(()=>{pressT='x';editList(+t.dataset.p)},600)});
-$('mTiles').addEventListener('pointerup',()=>{if(pressT!=='x')clearTimeout(pressT)},true);
-$('mTiles').addEventListener('click',e=>{if(pressT==='x'){e.stopPropagation();pressT=null}},true);
+// Mantener presionada una lista (sin mover el dedo) = editarla. Tocar = escuchar.
+// Si el dedo se mueve (por ejemplo, al desplazar el panel) no se abre nada.
+let pressT=null,pressXY=null,pressed=false;
+const cancelPress=()=>{clearTimeout(pressT);pressT=null};
+$('mTiles').addEventListener('pointerdown',e=>{
+  pressed=false;cancelPress();const t=e.target.closest('[data-p]');if(!t)return;
+  pressXY=[e.clientX,e.clientY];
+  pressT=setTimeout(()=>{pressT=null;pressed=true;try{navigator.vibrate&&navigator.vibrate(25)}catch(_){}editList(+t.dataset.p)},900);
+});
+$('mTiles').addEventListener('pointermove',e=>{if(pressT&&pressXY&&Math.hypot(e.clientX-pressXY[0],e.clientY-pressXY[1])>12)cancelPress()});
+['pointerup','pointercancel'].forEach(ev=>$('mTiles').addEventListener(ev,cancelPress,true));
+document.querySelector('#hub .scroll').addEventListener('scroll',cancelPress,{passive:true});
+$('mTiles').addEventListener('contextmenu',e=>e.preventDefault());
+// Al soltar el dedo tras mantener presionado, ese "toque" no debe cerrar la hoja ni poner la lista
+addEventListener('click',e=>{if(pressed){e.stopPropagation();e.preventDefault();pressed=false}},true);
+['pointerup','pointercancel'].forEach(ev=>addEventListener(ev,()=>{if(pressed)setTimeout(()=>{pressed=false},500)},true));
 $('mSave').onclick=()=>{
   const n=$('mName').value.trim(),u=$('mUrl').value.trim();
   if(!n||!parseYT(u))return toast('Revisa el nombre y que el enlace sea de YouTube o YouTube Music');
