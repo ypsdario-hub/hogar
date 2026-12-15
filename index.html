@@ -380,7 +380,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 33 · 15 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 34 · 15 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -1091,7 +1091,7 @@ let gem=LS.get('gem',''),hist=[],histT=0,vaBusy=false,vaStop=null,vaAudio=null,b
 const GB='https://generativelanguage.googleapis.com/v1beta/models/';
 const BRAIN=['gemini-3.5-flash-lite','gemini-flash-lite-latest','gemini-3.1-flash-lite','gemini-flash-latest'];
 const TTSM=['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts','gemini-3.1-flash-tts-preview','gemini-2.5-flash-preview-tts'];
-const VOICE='Aoede';
+const VOICE='Orus'; // voz masculina de Gemini
 function gemStat(){$('gemStat').textContent=gem?'Asistente listo. Toca el micrófono y habla.':'Pega aquí la clave de Gemini para activar el asistente.';$('sGem').value=gem}
 function vaShow(state,txt){const v=$('va');v.classList.add('open');v.classList.remove('listen','think','speak');if(state)v.classList.add(state);if(txt!=null)$('vaState').textContent=txt}
 function vaClose(){clearTimeout(vaT);$('va').classList.remove('open','listen','think','speak');vaSrcs.forEach(x=>{try{x.stop()}catch(e){}});vaSrcs=[];try{vaStop&&vaStop(true)}catch(e){}try{vaAudio&&vaAudio.pause()}catch(e){}duck(false);vaBusy=false;armIdle()}
@@ -1178,7 +1178,7 @@ Música: ${np}.
 Temporizador: ${tEnd?'quedan '+fmt((tEnd-Date.now())/1000):'ninguno'}.
 Listas de música guardadas: ${music.slice(0,60).map(m=>m.n).join(' | ')||'ninguna'}.`;
 }
-const SYS=()=>`Eres "Hogar", la asistente de voz del panel de la casa de ${cfg.name||'la familia'}, en Barranquilla, Colombia. Hablas en español colombiano neutro (sin modismos de otros países), con calidez y naturalidad.
+const SYS=()=>`Te llamas "Juancho" y eres el asistente de voz del panel de la casa de ${cfg.name||'la familia'}, en Barranquilla, Colombia. Hablas en español colombiano neutro (sin modismos de otros países), con calidez y naturalidad.
 Tu respuesta se lee en voz alta: usa de 1 a 3 frases cortas, sin listas, sin emojis, sin markdown, y escribe los números como se dicen.
 SIEMPRE llama a la función "responder" con lo que escuchaste y tu respuesta. Si te piden algo que el panel puede hacer, llama también a la función correspondiente y confirma brevemente en "respuesta".
 Para música: si mencionan una de las listas guardadas, usa poner_lista; si piden un artista, canción, género o ambiente, usa poner_musica.
@@ -1296,11 +1296,13 @@ async function assistantVoice(how){
     let heard=r.args.escuche||'',ans=r.args.respuesta||'';
     if(!$('va').classList.contains('open')){vaBusy=false;return}
     $('vaYou').textContent=heard?'“'+heard+'”':'';
-    const acts=calls.filter(c=>c.name!=='responder');
-    for(const c of acts){const n=await act(c);if(n)ans=n}
+    const acts=calls.filter(c=>c.name!=='responder');let problem=false;
+    for(const c of acts){const n=await act(c);if(n){ans=n;problem=true}}
     if(!ans)ans='Listo.';
     $('vaAns').textContent=ans;
     hist.push({role:'user',parts:[{text:heard||'(audio)'}]},{role:'model',parts:[{text:ans}]});hist=hist.slice(-8);histT=Date.now();
+    // Acciones (volumen, música, temporizador…): se aplican ya, con un tonito y el texto en pantalla, sin esperar a generar la voz
+    if(acts.length&&!problem){duck(false);okTone();vaShow('','Listo');vaBusy=false;vaT=setTimeout(()=>{if(!vaBusy)vaClose()},2200);return}
     vaShow('speak','');
     try{await speakStream(ans)}catch(e){try{await speak(ans)}catch(e2){$('vaState').textContent='(No pude generar la voz)'}}
     if(!$('va').classList.contains('open')){vaBusy=false;return}
@@ -1320,6 +1322,7 @@ $('fab').addEventListener('click',e=>{e.stopPropagation();assistantVoice()});
 // Desbloquea el audio con el primer toque (por si Fully no tiene activada la reproducción automática)
 document.addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();if(ac.state!=='running')ac.resume()}catch(e){}
   try{if(mic&&mic.ctx.state!=='running')mic.ctx.resume()}catch(e){}},{capture:true,passive:true});
+function okTone(){try{const t=ac.currentTime;[784,1047].forEach((f,k)=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+k*.11);g.gain.exponentialRampToValueAtTime(.09,t+k*.11+.02);g.gain.exponentialRampToValueAtTime(.0001,t+k*.11+.2);o.connect(g);g.connect(ac.destination);o.start(t+k*.11);o.stop(t+k*.11+.22)})}catch(e){}}
 function chime(){try{const t=ac.currentTime;[660,990].forEach((f,k)=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+k*.09);g.gain.exponentialRampToValueAtTime(.1,t+k*.09+.02);g.gain.exponentialRampToValueAtTime(.0001,t+k*.09+.14);o.connect(g);g.connect(ac.destination);o.start(t+k*.09);o.stop(t+k*.09+.16)})}catch(e){}}
 
 /* ---------- «Pilas Juancho»: palabra de activación (Vosk, en español, corre en la tablet sin internet ni cuentas) ---------- */
