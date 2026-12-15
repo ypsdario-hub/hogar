@@ -375,7 +375,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 28 · 4 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 29 · 15 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -686,7 +686,7 @@ async function renderThumbs(){
 $('thumbs').onclick=async e=>{const b=e.target.closest('button');if(b){const p=photos.find(p=>String(p.id)===b.dataset.id);if(p){await del(p.id);loadPhotos()}}};
 
 /* ---------- Música: reproductor de YouTube dentro del panel ---------- */
-let shufPending=false,music=LS.get('music',[]),editing=-1,cur=-1,yt=null,ytReady=false,pending=null,shuffle=LS.get('shuf',false),playT0=0;
+let shufPending=false,errN=0,music=LS.get('music',[]),editing=-1,cur=-1,yt=null,ytReady=false,pending=null,shuffle=LS.get('shuf',false),playT0=0;
 if(!Array.isArray(music))music=[];music=music.filter(Boolean);
 function parseYT(raw){
   try{const u=new URL(raw.trim()),host=u.hostname.replace(/^(www|m|music)\./,'');
@@ -703,40 +703,66 @@ window.onYouTubeIframeAPIReady=()=>{
       // aleatorio: se aplica cuando la lista ya cargó (en la tablet puede tardar)
       if(shufPending&&e&&e.data===1){shufPending=false;try{yt.setShuffle(true);yt.nextVideo()}catch(_){}}
       // lista: que vuelva a empezar al terminar, como en YouTube Music
+      if(e&&e.data===1)errN=0;
       if(e&&e.data===1&&cur!==-1){try{const pl=yt.getPlaylist();if(pl&&pl.length>1)yt.setLoop(true)}catch(_){}}
       mediaUpdate();clearTimeout(endT);
       // Al terminar una canción: si es una lista, pasa a la siguiente (la tablet a veces no avanza sola o tarda);
       // solo se apaga si era una canción suelta
       if(e&&e.data===0)endT=setTimeout(()=>{if(S()!==0)return;let pl=null;try{pl=yt.getPlaylist()}catch(_){}
-        if(cur!==-1&&pl&&pl.length>1){try{yt.nextVideo()}catch(_){}endT=setTimeout(()=>{if(S()===0)endSession()},15000)}else endSession()},1500)},onError:()=>{try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}else yt.nextVideo()}catch(e){}}}});
+        if(cur!==-1&&pl&&pl.length>1){try{yt.nextVideo()}catch(_){}endT=setTimeout(()=>{if(S()===0)endSession()},15000)}else endSession()},1500)},onError:()=>{errN++;try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}
+        else if(errN>6){endSession();toast('Varias canciones seguidas no se pueden poner aquí: YouTube solo las deja sonar en su app')}
+        else yt.nextVideo()}catch(e){}}}});
 };
 (()=>{const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{$('mA').textContent='Sin conexión con YouTube'};document.head.appendChild(s)})();
+// Las canciones de una lista. Con la cuenta conectada sirve también para listas privadas.
+async function listIds(pl,token){
+  let ids=[],page='';
+  do{
+    const q=new URLSearchParams({part:'contentDetails,status',playlistId:pl,maxResults:'50'});if(page)q.set('pageToken',page);if(!token)q.set('key',gkey);
+    const r=await fetch('https://www.googleapis.com/youtube/v3/playlistItems?'+q,token?{headers:{Authorization:'Bearer '+token}}:{});
+    const j=await r.json();if(j.error)throw new Error(j.error.message);
+    for(const it of j.items||[]){const v=it.contentDetails&&it.contentDetails.videoId,ps=it.status&&it.status.privacyStatus;if(v&&ps!=='private'&&ps!=='privacyStatusUnspecified')ids.push(v)}
+    page=j.nextPageToken||'';
+  }while(page&&ids.length<200);
+  return ids.slice(0,200);
+}
+// Pone una lista guardada. El panel le pasa al reproductor las canciones una por una (no el enlace de la lista):
+// así arranca más rápido, suenan las listas privadas y cambiar de lista siempre cambia de lista.
 function playList(i){
   const m=music[i],id=m&&parseYT(m.u);if(!id)return toast('El enlace de esta lista no sirve. Mantenla presionada para corregirlo');
-  cur=i;mixFrom=null;shufPending=!!(id.list&&shuffle);playT0=Date.now();renderTiles();
+  cur=i;mixFrom=null;errN=0;shufPending=false;playT0=Date.now();renderTiles();
   $('mLbl').textContent=m.n;$('mT').textContent='Cargando…';$('mA').textContent='';$('cMedia').classList.add('live');
-  const go=()=>{
-    try{yt.setShuffle(false)}catch(e){}
-    if(id.list)yt.loadPlaylist({list:id.list,listType:'playlist',index:0});
-    else yt.loadVideoById(id.v);
+  const start=ids=>{
+    if(cur!==i)return;
+    const a=ids.slice();if(shuffle)for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}
+    const go=()=>{try{yt.setShuffle(false)}catch(e){}yt.loadPlaylist(a,0)};
+    ytReady?go():(pending=go);checkPlay(i,0);
   };
-  ytReady?go():(pending=go);
-  checkPlay(i,id,m,0);
+  if(m.ids&&m.ids.length){
+    start(m.ids);
+    // las listas que no son de tu cuenta se refrescan solas cada 3 días
+    if(id.list&&!m.imp&&gkey&&Date.now()-(m.at||0)>3*864e5)listIds(id.list).then(x=>{if(x.length){m.ids=x;m.at=Date.now();LS.set('music',music)}}).catch(()=>{});
+    return;
+  }
+  if(!id.list){const go=()=>yt.loadVideoById(id.v);ytReady?go():(pending=go);checkPlay(i,0);return}
+  if(gkey){
+    listIds(id.list).then(x=>{if(!x.length)throw 0;m.ids=x;m.at=Date.now();LS.set('music',music);start(x)})
+      .catch(()=>{if(cur!==i)return;endSession();toast(m.imp?'No pude leer esta lista. Toca "Actualizar mis listas" (arriba de tus listas) y vuelve a intentar':'Esta lista es privada o ya no existe. Si es tuya, conecta tu cuenta en Ajustes → Cuenta de YouTube')});
+    return;
+  }
+  // sin clave de YouTube: como antes, con el enlace de la lista
+  shufPending=shuffle;
+  const go=()=>{try{yt.setShuffle(false)}catch(e){}yt.loadPlaylist({list:id.list,listType:'playlist',index:0})};
+  ytReady?go():(pending=go);checkPlay(i,0);
 }
-// Revisa que la lista de verdad arrancó; si YouTube no la deja sonar aquí, lo dice claro en vez de quedarse en "Cargando…"
-function checkPlay(i,id,m,n){
+// Si quedó quieta, le da un empujón; nunca la apaga por su cuenta
+function checkPlay(i,n){
   setTimeout(()=>{
     if(cur!==i)return;const st=S();if(st===1)return;
-    if(st===3&&n<2)return checkPlay(i,id,m,n+1); // todavía cargando (internet lento)
-    let pl=null;try{pl=yt.getPlaylist()}catch(e){}
-    if(id.list&&(!pl||!pl.length)){
-      endSession();
-      toast(m.priv?'Esta lista es privada. En YouTube ponla como "No listada" para que suene aquí':'YouTube no deja poner esta lista dentro del panel (pasa con los mix personales y "Me gusta")');
-      return;
-    }
-    if(n===0){try{yt.playVideo()}catch(e){}return checkPlay(i,id,m,1)} // quedó quieta: un empujón
+    if((st===3||st===-1)&&n<3)return checkPlay(i,n+1); // todavía cargando (internet lento)
+    if(n<4){try{yt.playVideo()}catch(e){}return checkPlay(i,4)}
     toast('Si no suena, toca ▶');
-  },n?5000:8000);
+  },n?5000:7000);
 }
 let lastPlay=0,artId='';const mmss=x=>{x=Math.max(0,Math.floor(x||0));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
 const S=()=>{try{return yt?yt.getPlayerState():-1}catch(e){return -1}};
@@ -833,9 +859,12 @@ async function importLists(token,quiet){
       const k=music.findIndex(x=>listId(x.u)===id);
       if(k>=0)music[k]={...music[k],t:m.t,imp:1,priv:m.priv};else{music.push(m);added++}
     }
-    LS.set('music',music);renderTiles();ytStat();if(quiet)return;showHub();
-    toast(added?`Listo: ${added} listas nuevas de tu cuenta`:'Tus listas están al día');
-    if(music.some(m=>m.priv))setTimeout(()=>toast('Las listas privadas pueden no sonar aquí. Ponlas como "No listada".'),3000);
+    LS.set('music',music);renderTiles();ytStat();if(!quiet){showHub();toast('Leyendo las canciones de tus listas…')}
+    // guarda las canciones de cada lista con tu cuenta: así suenan también las privadas
+    let ok=0;
+    for(const m of music){const id=listId(m.u);if(!id)continue;try{const x=await listIds(id,token);if(x.length){m.ids=x;m.at=Date.now();ok++}}catch(e){}}
+    LS.set('music',music);renderTiles();if(quiet)return;
+    toast((added?`Listo: ${added} ${added===1?'lista nueva':'listas nuevas'}`:'Tus listas están al día')+` · canciones de ${ok} ${ok===1?'lista guardadas':'listas guardadas'}`);
   }catch(e){if(!quiet)toast('No pude traer tus listas: '+String(e.message||e).slice(0,80))}
 }
 (()=>{ // regreso desde el inicio de sesión de Google
@@ -960,7 +989,7 @@ function playMix(v){
 }
 
 function renderTiles(){
-  $('mTiles').innerHTML=music.map((m,i)=>`<button class="tile${i===cur?' on':''}" data-p="${i}">${m.t?`<span class="th" style="background-image:url('${esc(m.t)}')"></span>`:`<span class="ic">${ico('music')}</span>`}<span>${esc(m.n)}<small>${i===cur?'Sonando':m.priv?'Privada: puede no sonar':'Toca para escuchar'}</small></span></button>`).join('')+
+  $('mTiles').innerHTML=music.map((m,i)=>`<button class="tile${i===cur?' on':''}" data-p="${i}">${m.t?`<span class="th" style="background-image:url('${esc(m.t)}')"></span>`:`<span class="ic">${ico('music')}</span>`}<span>${esc(m.n)}<small>${i===cur?'Sonando':m.priv&&!(m.ids&&m.ids.length)?'Privada: toca Actualizar mis listas':'Toca para escuchar'}</small></span></button>`).join('')+
     `<button class="tile add" data-e="-1"><span class="ic">${ico('plus')}</span><span>Agregar lista</span></button>`;
 }
 function editList(i){
