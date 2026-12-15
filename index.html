@@ -192,6 +192,7 @@ h2{font-weight:500;font-size:18px;margin:24px 0 12px;color:var(--soft)}
 .fab{position:absolute;right:max(3vw,22px);bottom:max(4vh,22px);z-index:6;width:68px;height:68px;border-radius:50%;background:rgba(20,22,26,.62);color:#fff;display:grid;place-items:center;border:1px solid rgba(255,255,255,.18)}
 .fab svg{width:30px;height:30px}.fab:active{transform:scale(.92)}
 body.night .fab{opacity:.45}
+.fab.ear::after{content:'';position:absolute;top:9px;right:9px;width:11px;height:11px;border-radius:50%;background:#81c995;box-shadow:0 0 0 2px rgba(20,22,26,.8)}
 .va{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:5vh 8vw;background:rgba(6,8,12,.93);opacity:0;pointer-events:none;transition:opacity .35s var(--ease);text-align:center}
 .va.open{opacity:1;pointer-events:auto}
 .vaX{position:absolute;top:max(3vh,18px);right:max(3vw,18px);width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.1);font-size:30px;color:#fff}
@@ -358,6 +359,10 @@ textarea{min-height:130px;font-size:14px}
   <h3 style="font-size:20px;margin:22px 0 0">Voz</h3>
   <p class="note" id="gemStat"></p>
   <label>Clave de Gemini<input type="text" id="sGem" autocomplete="off" spellcheck="false" placeholder="AQ.…"></label>
+  <label class="chk"><input type="checkbox" id="sWake"> Escuchar siempre «Pilas Juancho» (sin tocar el micrófono)</label>
+  <label>Qué tan fácil se activa<select id="sSens"><option value="baja">Exigente: solo con «Pilas Juancho» completo</option><option value="normal">Normal</option><option value="alta">Fácil: basta con decir «Juancho»</option></select></label>
+  <label class="chk"><input type="checkbox" id="sFollow"> Conversación continua: después de responder, seguir escuchando unos segundos</label>
+  <p class="note" id="wakeStat"></p>
   <p class="note">Prueba de la tablet (micrófono, voz del navegador):</p>
   <div class="row2" style="margin-top:6px"><button class="pill" id="bVoice">Probar voz</button></div>
   <pre class="note" id="vLog" style="white-space:pre-wrap;font:14px/1.6 var(--font);margin:8px 0 0"></pre>
@@ -375,7 +380,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 30 · 15 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 31 · 15 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -1072,11 +1077,11 @@ function stopT(){clearInterval(tInt);clearInterval(beep);clearTimeout(ringT);bee
 function openSheet(id){$(id).classList.add('open');clearTimeout(idleT)}
 function closeSheets(){if($('shSet').classList.contains('open'))setTimeout(()=>{if(!$('shSet').classList.contains('open'))freeThumbs()},400);document.querySelectorAll('.sheet.open').forEach(s=>s.classList.remove('open'));armIdle()}
 document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheets()}));
-$('bSet').onclick=()=>{gemStat();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sNb').value=cfg.nb;$('sDb').value=cfg.db;brStat();$('sApps').value=cfg.apps;openSheet('shSet');renderThumbs()};
+$('bSet').onclick=()=>{gemStat();wakeForm();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sNb').value=cfg.nb;$('sDb').value=cfg.db;brStat();$('sApps').value=cfg.apps;openSheet('shSet');renderThumbs()};
 $('sSave').onclick=()=>{
   cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.ori=$('sOri').checked;LS.set('ori',cfg.ori);cfg.tr=$('sTr').value;LS.set('tr',cfg.tr);cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));LS.set('nb',cfg.nb);cfg.db=Math.max(5,Math.min(100,+$('sDb').value||70));LS.set('db',cfg.db);brNow=null;cfg.apps=$('sApps').value.trim()||DEF_APPS;
   gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
-  gem=$('sGem').value.replace(/\s+/g,'');LS.set('gem',gem);
+  gem=$('sGem').value.replace(/\s+/g,'');LS.set('gem',gem);wakeSave();
   LS.set('name',cfg.name);LS.set('int',cfg.int);LS.set('idle',cfg.idle);LS.set('n1',cfg.n1);LS.set('n2',cfg.n2);LS.set('apps',cfg.apps);
   renderApps();tick();loadPhotos();closeSheets();toast('Guardado');
 };
@@ -1089,12 +1094,12 @@ const TTSM=['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts','gemini-3.1-flash
 const VOICE='Aoede';
 function gemStat(){$('gemStat').textContent=gem?'Asistente listo. Toca el micrófono y habla.':'Pega aquí la clave de Gemini para activar el asistente.';$('sGem').value=gem}
 function vaShow(state,txt){const v=$('va');v.classList.add('open');v.classList.remove('listen','think','speak');if(state)v.classList.add(state);if(txt!=null)$('vaState').textContent=txt}
-function vaClose(){$('va').classList.remove('open','listen','think','speak');vaSrcs.forEach(x=>{try{x.stop()}catch(e){}});vaSrcs=[];try{vaStop&&vaStop(true)}catch(e){}try{vaAudio&&vaAudio.pause()}catch(e){}duck(false);vaBusy=false;armIdle()}
+function vaClose(){clearTimeout(vaT);$('va').classList.remove('open','listen','think','speak');vaSrcs.forEach(x=>{try{x.stop()}catch(e){}});vaSrcs=[];try{vaStop&&vaStop(true)}catch(e){}try{vaAudio&&vaAudio.pause()}catch(e){}duck(false);vaBusy=false;armIdle()}
 $('vaX').onclick=vaClose;
 let duckV=null;
 function duck(on){try{if(!yt||S()!==1&&duckV==null)return;if(on){if(duckV==null){duckV=yt.getVolume();yt.setVolume(Math.min(duckV,12))}}else if(duckV!=null){yt.setVolume(duckV);duckV=null}}catch(e){}}
 // Graba hasta que dejes de hablar (o 12 s) y devuelve WAV 16 kHz en base64
-function record(){
+function record(wait=7000){
   return new Promise(async(res,rej)=>{
     let stream;
     try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){return rej(new Error('mic'))}
@@ -1112,7 +1117,7 @@ function record(){
       const th=Math.max(.012,floor*3.2);
       if(rms>th){spoke=true;lastV=now}
       $('vaOrb').style.setProperty('--lv',Math.min(1,rms*12).toFixed(2));
-      if(spoke&&now-lastV>800||now>12000||!spoke&&now>7000)finish(false);
+      if(spoke&&now-lastV>800||now>12000||!spoke&&now>wait)finish(false);
     };
     src.connect(pr);pr.connect(ctx.destination);
   });
@@ -1203,7 +1208,7 @@ function earcon(){try{const o=ac.createOscillator(),g=ac.createGain();o.type='si
 // Voz por partes: empieza a sonar apenas llega el primer pedazo de audio
 let vaSrcs=[];
 async function speakStream(text){
-  if(!ac)throw new Error('sin audio');await ac.resume();
+  if(!ac)throw new Error('sin audio');await Promise.race([ac.resume(),new Promise(r=>setTimeout(r,800))]);if(ac.state!=='running')throw new Error('audio bloqueado');
   const body=JSON.stringify({contents:[{parts:[{text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}}});
   for(const m of TTSM.slice(0,2)){
     const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),6000);
@@ -1257,17 +1262,23 @@ async function speak(text){
   await new Promise(r=>{vaAudio.onended=r;vaAudio.onerror=r;vaAudio.play().catch(r)});
   URL.revokeObjectURL(url);
 }
-async function assistantVoice(){
-  if(vaBusy)return;vaBusy=true;clearTimeout(idleT);
+// how: undefined = botón · 'wake' = dijeron «Pilas Juancho» · 'follow' = sigue la conversación
+let vaT=null,turns=0;
+async function assistantVoice(how){
+  if(vaBusy)return;vaBusy=true;clearTimeout(idleT);clearTimeout(vaT);
+  await wakePause(); // suelta el micrófono para poder grabar
   try{ac=ac||new AudioContext();ac.resume()}catch(e){}
-  $('vaYou').textContent='';$('vaAns').textContent='';
-  if(!gem){vaShow('', 'Falta la clave de Gemini');$('vaAns').textContent='Ábrela en Ajustes → Voz y pégala ahí.';vaBusy=false;return}
+  if(how!=='follow'){turns=0;$('vaYou').textContent='';$('vaAns').textContent=''}
+  if(!gem){vaShow('', 'Falta la clave de Gemini');$('vaAns').textContent='Ábrela en Ajustes → Voz y pégala ahí.';vaBusy=false;if(how)vaT=setTimeout(vaClose,6000);return}
   if(Date.now()-histT>4*60e3)hist=[];
-  duck(true);vaShow('listen','Te escucho…');
+  duck(true);vaShow('listen',how==='follow'?'¿Algo más?':'Te escucho…');
+  if(how==='wake'){chime();await new Promise(r=>setTimeout(r,260))}
   let wav;
-  try{wav=await record()}catch(e){vaShow('','No tengo acceso al micrófono');$('vaAns').textContent='Revisa el permiso de micrófono en Fully.';duck(false);vaBusy=false;return}
+  try{wav=await record(how==='follow'?5000:7000)}catch(e){vaShow('','No tengo acceso al micrófono');$('vaAns').textContent='Revisa el permiso de micrófono en Fully.';duck(false);vaBusy=false;if(how)vaT=setTimeout(vaClose,6000);return}
   if(!$('va').classList.contains('open')){vaBusy=false;return}
-  if(!wav){vaShow('','No te escuché');$('vaAns').textContent='Toca el micrófono e inténtalo otra vez.';duck(false);vaBusy=false;setTimeout(()=>{if(!vaBusy)vaClose()},3000);return}
+  if(!wav){
+    if(how==='follow'){vaBusy=false;vaClose();return} // nadie siguió hablando: se cierra en silencio
+    vaShow('','No te escuché');$('vaAns').textContent=how==='wake'?'Dime «Pilas Juancho» otra vez cuando quieras.':'Toca el micrófono e inténtalo otra vez.';duck(false);vaBusy=false;vaT=setTimeout(()=>{if(!vaBusy)vaClose()},3000);return}
   earcon();vaShow('think','Pensando…');
   try{
     const body={systemInstruction:{parts:[{text:SYS()}]},contents:[...hist,{role:'user',parts:[{inlineData:{mimeType:'audio/wav',data:wav}}]}],tools:TOOLS,toolConfig:{functionCallingConfig:{mode:'ANY'}}};
@@ -1277,23 +1288,126 @@ async function assistantVoice(){
     let heard=r.args.escuche||'',ans=r.args.respuesta||'';
     if(!$('va').classList.contains('open')){vaBusy=false;return}
     $('vaYou').textContent=heard?'“'+heard+'”':'';
-    for(const c of calls)if(c.name!=='responder'){const n=await act(c);if(n)ans=n}
+    const acts=calls.filter(c=>c.name!=='responder');
+    for(const c of acts){const n=await act(c);if(n)ans=n}
     if(!ans)ans='Listo.';
     $('vaAns').textContent=ans;
     hist.push({role:'user',parts:[{text:heard||'(audio)'}]},{role:'model',parts:[{text:ans}]});hist=hist.slice(-8);histT=Date.now();
     vaShow('speak','');
     try{await speakStream(ans)}catch(e){try{await speak(ans)}catch(e2){$('vaState').textContent='(No pude generar la voz)'}}
     if(!$('va').classList.contains('open')){vaBusy=false;return}
+    // Conversación continua: solo si fue charla (sin poner música ni otras acciones) y con un tope de turnos
+    if(wFollow&&!acts.length&&heard&&turns<3){turns++;vaBusy=false;return assistantVoice('follow')}
     duck(false);vaShow('',' ');
-    setTimeout(()=>{if($('va').classList.contains('open')&&!$('va').classList.contains('listen'))vaClose()},3500);
+    vaT=setTimeout(()=>{if($('va').classList.contains('open')&&!$('va').classList.contains('listen'))vaClose()},3500);
   }catch(e){
     vaShow('','Algo falló');$('vaAns').textContent=/quota|exhaust|429|demand/i.test(e.message)?'Gemini está ocupado en este momento. Inténtalo en un minuto.':'No pude conectarme con Gemini: '+String(e.message).slice(0,120);
     duck(false);
+    if(how)vaT=setTimeout(()=>{if(!vaBusy)vaClose()},8000);
   }
   vaBusy=false;
 }
-$('ask').onclick=assistantVoice;
+$('ask').onclick=()=>assistantVoice();
 $('fab').addEventListener('click',e=>{e.stopPropagation();assistantVoice()});
+// Desbloquea el audio con el primer toque (por si Fully no tiene activada la reproducción automática)
+document.addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();if(ac.state!=='running')ac.resume()}catch(e){}
+  try{if(mic&&mic.ctx.state!=='running')mic.ctx.resume()}catch(e){}},{capture:true,passive:true});
+function chime(){try{const t=ac.currentTime;[660,990].forEach((f,k)=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+k*.09);g.gain.exponentialRampToValueAtTime(.1,t+k*.09+.02);g.gain.exponentialRampToValueAtTime(.0001,t+k*.09+.14);o.connect(g);g.connect(ac.destination);o.start(t+k*.09);o.stop(t+k*.09+.16)})}catch(e){}}
+
+/* ---------- «Pilas Juancho»: palabra de activación (Vosk, en español, corre en la tablet sin internet ni cuentas) ---------- */
+const VOSK_URL='voz/vosk.js',MODEL_URL='voz/modelo-es.tar.gz',VCACHE='hogar-voz-1';
+// Lista corta de palabras: la frase y "señuelos" parecidos o comunes, para que otras cosas que se digan no se confundan con ella
+const GRAM=['pilas juancho','juan','juana','juancito','pila','pilar','piña','villas','dile','dime','oye','hola','a','que','con','eso','esto','la','el','de','y','en','no','sí','ya','venga','ven','mira','vamos','listo','gracias','por','favor','pon','música','mamá','papá','[unk]'];
+let wakeOn=LS.get('wake',false),wMode=LS.get('wakeMode','normal'),wFollow=LS.get('follow',true);
+let vk=null,pvSub=false,pvLoading=null,pvMsg='',mic=null,lastPilas=0;
+function wakeSet(msg){if(msg!=null)pvMsg=msg;$('fab').classList.toggle('ear',pvSub);if($('wakeStat'))$('wakeStat').textContent=pvMsg}
+function wakeForm(){$('sWake').checked=wakeOn;$('sSens').value=wMode;$('sFollow').checked=wFollow;
+  wakeSet(!wakeOn?'Apagado: el asistente solo se activa con el botón.':pvMsg||'Preparando…')}
+function wakeSave(){
+  const on=$('sWake').checked,m=$('sSens').value||'normal';
+  wFollow=$('sFollow').checked;LS.set('follow',wFollow);
+  const changed=on!==wakeOn;wakeOn=on;wMode=m;LS.set('wake',wakeOn);LS.set('wakeMode',wMode);
+  if(changed){if(wakeOn)wakeStart();else wakeStop()}
+}
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('no cargó '+src));document.head.appendChild(s)})}
+// El modelo en español (34 MB) se descarga una sola vez y queda guardado en la tablet
+// Primero busca el modelo en el propio panel; si no está (GitHub web no deja subir archivos de más de 25 MB), lo trae de la página pública del proyecto Vosk
+const MODEL_ALT='https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-es-0.3.tar.gz';
+async function modelBlob(){
+  const key=new URL(MODEL_URL,location.href).href;let c=null,r=null;
+  try{c=await caches.open(VCACHE);r=await c.match(key)}catch(e){}
+  if(r)return r.blob();
+  let res=null;
+  for(const u of [key,MODEL_ALT]){try{const x=await fetch(u,{cache:'no-store'});if(x.ok&&!/html/i.test(x.headers.get('content-type')||'')){res=x;break}}catch(e){}}
+  if(!res)throw new Error('modelo no disponible');
+  const total=+res.headers.get('content-length')||34455485,rd=res.body.getReader(),parts=[];let got=0,lastP=-1;
+  while(true){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+    const p=Math.min(99,Math.floor(got*100/total));if(p!==lastP&&p%5===0){lastP=p;wakeSet('Descargando la voz en español, solo la primera vez: '+p+'%')}}
+  const blob=new Blob(parts,{type:'application/gzip'});
+  try{c&&await c.put(key,new Response(blob,{headers:{'Content-Type':'application/gzip'}}))}catch(e){}
+  return blob;
+}
+async function wakeStart(){
+  if(!wakeOn){wakeSet('');return}
+  if(vk)return wakeListen();
+  if(pvLoading)return pvLoading;
+  pvLoading=(async()=>{
+    try{
+      wakeSet('Preparando «Pilas Juancho»…');
+      if(!window.Vosk)await loadScript(VOSK_URL);
+      const blob=await modelBlob();
+      wakeSet('Cargando la voz en español…');
+      const u=URL.createObjectURL(blob);
+      try{vk=await Vosk.createModel(u)}finally{setTimeout(()=>URL.revokeObjectURL(u),60000)}
+      pvLoading=null;await wakeListen();
+    }catch(e){
+      vk=null;pvLoading=null;
+      const m=String(e&&e.message||e);
+      wakeSet(/fetch|network|no cargó|modelo/i.test(m)?'Sin internet para descargar la voz en español. Lo intento de nuevo en un rato.':'No pude activar «Pilas Juancho»: '+m.slice(0,140));
+      setTimeout(()=>{if(wakeOn&&!vk)wakeStart()},5*60e3);
+    }
+  })();
+  return pvLoading;
+}
+function heardWake(t){
+  t=' '+String(t||'').replace(/\[unk\]/g,' ').replace(/\s+/g,' ').trim()+' ';
+  if(/ pilas /.test(t))lastPilas=Date.now();
+  if(/ pilas juancho /.test(t))return true;
+  if(!/ juancho /.test(t)||wMode==='baja')return false;
+  if(wMode==='alta')return true;
+  // Normal: «Juancho» al comienzo de lo que se dijo, o justo después de haber oído «pilas»
+  return Date.now()-lastPilas<2500||/^ (y |vamos |oye |ya )?juancho /.test(t);
+}
+async function wakeListen(){
+  if(!vk||pvSub||!wakeOn||vaBusy||$('va').classList.contains('open')||document.hidden)return;
+  pvSub=true;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const rec=new vk.KaldiRecognizer(ctx.sampleRate,JSON.stringify(GRAM));
+    const fire=()=>{if(!pvSub)return;wakePause().then(()=>onWake())};
+    rec.on('partialresult',m=>{if(heardWake(m.result&&m.result.partial))fire()});
+    rec.on('result',m=>{if(heardWake(m.result&&m.result.text))fire()});
+    const src=ctx.createMediaStreamSource(stream),pr=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();mute.gain.value=0;
+    pr.onaudioprocess=e=>{if(pvSub)try{rec.acceptWaveformFloat(e.inputBuffer.getChannelData(0).slice(),ctx.sampleRate)}catch(_){}};
+    src.connect(pr);pr.connect(mute);mute.connect(ctx.destination);
+    if(ctx.state!=='running')ctx.resume().catch(()=>{});
+    mic={stream,ctx,rec,src,pr};
+    if(!pvSub){wakePause();return}
+    wakeSet('Escuchando: di «Pilas Juancho» y luego lo que necesitas.');
+  }catch(e){pvSub=false;mic=null;wakeSet('No pude usar el micrófono para escuchar «Pilas Juancho».')}
+}
+async function wakePause(){
+  pvSub=false;const m=mic;mic=null;
+  if(m){try{m.pr.onaudioprocess=null;m.src.disconnect();m.pr.disconnect()}catch(e){}try{m.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{m.rec.remove()}catch(e){}try{await m.ctx.close()}catch(e){}}
+  wakeSet();
+}
+async function wakeStop(){await wakePause();wakeSet('')}
+function onWake(){if(vaBusy||$('va').classList.contains('open'))return;assistantVoice('wake')}
+// Vuelve a escuchar cuando el asistente se cierra, y deja de escuchar si la página queda en segundo plano
+setInterval(()=>{if(vk&&!pvSub&&!pvLoading)wakeListen()},1500);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)wakePause()});
+setTimeout(wakeStart,4000);
 $('sGem').onchange=()=>{gem=$('sGem').value.replace(/\s+/g,'');LS.set('gem',gem);gemStat()};
 
 /* ---------- Prueba de voz: qué puede hacer esta tablet ---------- */

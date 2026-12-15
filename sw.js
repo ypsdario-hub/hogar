@@ -1,5 +1,5 @@
 // Guarda el panel para que abra rápido y funcione aunque se caiga el internet.
-const CACHE = 'hogar-v30';
+const CACHE = 'hogar-v31';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -9,7 +9,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && !k.startsWith('hogar-voz')).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -17,6 +17,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // clima y fuentes van directo
+  if (url.pathname.endsWith('.tar.gz')) return; // el modelo de voz lo guarda el panel aparte (34 MB)
   // Primero la red (para recibir cambios), si no hay internet usa la copia guardada.
   e.respondWith(
     fetch(e.request,{cache:'no-cache'})
