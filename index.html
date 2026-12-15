@@ -380,7 +380,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 31 · 15 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 32 · 15 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -1272,7 +1272,7 @@ async function assistantVoice(how){
   if(!gem){vaShow('', 'Falta la clave de Gemini');$('vaAns').textContent='Ábrela en Ajustes → Voz y pégala ahí.';vaBusy=false;if(how)vaT=setTimeout(vaClose,6000);return}
   if(Date.now()-histT>4*60e3)hist=[];
   duck(true);vaShow('listen',how==='follow'?'¿Algo más?':'Te escucho…');
-  if(how==='wake'){chime();await new Promise(r=>setTimeout(r,260))}
+  if(how==='wake'){chime();await new Promise(r=>setTimeout(r,150))}
   let wav;
   try{wav=await record(how==='follow'?5000:7000)}catch(e){vaShow('','No tengo acceso al micrófono');$('vaAns').textContent='Revisa el permiso de micrófono en Fully.';duck(false);vaBusy=false;if(how)vaT=setTimeout(vaClose,6000);return}
   if(!$('va').classList.contains('open')){vaBusy=false;return}
@@ -1369,14 +1369,16 @@ async function wakeStart(){
   })();
   return pvLoading;
 }
+let lastHeard='',hearT=0;
 function heardWake(t){
   t=' '+String(t||'').replace(/\[unk\]/g,' ').replace(/\s+/g,' ').trim()+' ';
-  if(/ pilas /.test(t))lastPilas=Date.now();
-  if(/ pilas juancho /.test(t))return true;
+  if(t.trim()){lastHeard=t.trim();if(Date.now()-hearT>300){hearT=Date.now();if($('shSet').classList.contains('open'))wakeSet('Escuchando… oí: «'+lastHeard+'»')}}
+  if(/ (pilas|pila|pilar|villas) /.test(t))lastPilas=Date.now();
+  if(/ (pilas|pila|pilar|villas|piña) juan(cho|cito)? /.test(t))return true;
   if(!/ juancho /.test(t)||wMode==='baja')return false;
   if(wMode==='alta')return true;
-  // Normal: «Juancho» al comienzo de lo que se dijo, o justo después de haber oído «pilas»
-  return Date.now()-lastPilas<2500||/^ (y |vamos |oye |ya )?juancho /.test(t);
+  // Normal: «Juancho» después de haber oído «pilas», o en una frase corta
+  return Date.now()-lastPilas<3000||t.trim().split(' ').length<=3;
 }
 async function wakeListen(){
   if(!vk||pvSub||!wakeOn||vaBusy||$('va').classList.contains('open')||document.hidden)return;
@@ -1384,22 +1386,26 @@ async function wakeListen(){
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
     const ctx=new (window.AudioContext||window.webkitAudioContext)();
-    const rec=new vk.KaldiRecognizer(ctx.sampleRate,JSON.stringify(GRAM));
+    const sr=ctx.sampleRate,f=sr%16000===0?sr/16000:1,rate=sr/f; // 48 kHz → 16 kHz: tres veces menos trabajo para la tablet
+    const rec=new vk.KaldiRecognizer(rate,JSON.stringify(GRAM));
     const fire=()=>{if(!pvSub)return;wakePause().then(()=>onWake())};
     rec.on('partialresult',m=>{if(heardWake(m.result&&m.result.partial))fire()});
     rec.on('result',m=>{if(heardWake(m.result&&m.result.text))fire()});
     const src=ctx.createMediaStreamSource(stream),pr=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();mute.gain.value=0;
-    pr.onaudioprocess=e=>{if(pvSub)try{rec.acceptWaveformFloat(e.inputBuffer.getChannelData(0).slice(),ctx.sampleRate)}catch(_){}};
+    pr.onaudioprocess=e=>{if(!pvSub)return;const d=e.inputBuffer.getChannelData(0);let o=d;
+      if(f>1){o=new Float32Array(Math.floor(d.length/f));for(let i=0,j=0;i<o.length;i++,j+=f){let a=0;for(let k=0;k<f;k++)a+=d[j+k];o[i]=a/f}}else o=d.slice();
+      try{rec.acceptWaveformFloat(o,rate)}catch(_){}};
     src.connect(pr);pr.connect(mute);mute.connect(ctx.destination);
     if(ctx.state!=='running')ctx.resume().catch(()=>{});
     mic={stream,ctx,rec,src,pr};
     if(!pvSub){wakePause();return}
     wakeSet('Escuchando: di «Pilas Juancho» y luego lo que necesitas.');
+    setTimeout(()=>{if(mic&&mic.ctx===ctx&&ctx.state!=='running')wakeSet('El micrófono está en pausa: toca la pantalla una vez (o activa la reproducción automática en Fully).')},2500);
   }catch(e){pvSub=false;mic=null;wakeSet('No pude usar el micrófono para escuchar «Pilas Juancho».')}
 }
 async function wakePause(){
   pvSub=false;const m=mic;mic=null;
-  if(m){try{m.pr.onaudioprocess=null;m.src.disconnect();m.pr.disconnect()}catch(e){}try{m.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{m.rec.remove()}catch(e){}try{await m.ctx.close()}catch(e){}}
+  if(m){try{m.pr.onaudioprocess=null;m.src.disconnect();m.pr.disconnect()}catch(e){}try{m.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{m.rec.remove()}catch(e){}m.ctx.close().catch(()=>{})}
   wakeSet();
 }
 async function wakeStop(){await wakePause();wakeSet('')}
