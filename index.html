@@ -380,7 +380,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 32 · 15 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 33 · 15 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -1099,13 +1099,21 @@ $('vaX').onclick=vaClose;
 let duckV=null;
 function duck(on){try{if(!yt||S()!==1&&duckV==null)return;if(on){if(duckV==null){duckV=yt.getVolume();yt.setVolume(Math.min(duckV,12))}}else if(duckV!=null){yt.setVolume(duckV);duckV=null}}catch(e){}}
 // Graba hasta que dejes de hablar (o 12 s) y devuelve WAV 16 kHz en base64
+// Un solo micrófono abierto mientras «Pilas Juancho» está activo: grabar no tiene que volver a pedírselo a Android
+let sharedMic=null;
+async function getMic(){
+  if(sharedMic&&sharedMic.getAudioTracks().some(t=>t.readyState==='live'))return sharedMic;
+  sharedMic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});return sharedMic;
+}
+function releaseMic(){if(sharedMic){try{sharedMic.getTracks().forEach(t=>t.stop())}catch(e){}sharedMic=null}}
 function record(wait=7000){
   return new Promise(async(res,rej)=>{
     let stream;
-    try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){return rej(new Error('mic'))}
+    const shared=typeof wakeOn!=='undefined'&&wakeOn;
+    try{stream=shared?await getMic():await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){return rej(new Error('mic'))}
     const ctx=new (window.AudioContext||window.webkitAudioContext)(),src=ctx.createMediaStreamSource(stream),pr=ctx.createScriptProcessor(4096,1,1);
     const chunks=[],t0=performance.now();let floor=1,spoke=false,lastV=0,done=false;
-    const finish=(cancel)=>{if(done)return;done=true;try{pr.disconnect();src.disconnect();stream.getTracks().forEach(t=>t.stop());ctx.close()}catch(e){}
+    const finish=(cancel)=>{if(done)return;done=true;try{pr.disconnect();src.disconnect();if(!shared)stream.getTracks().forEach(t=>t.stop());ctx.close()}catch(e){}
       $('vaOrb').style.setProperty('--lv',0);vaStop=null;
       if(cancel||!spoke)return res(null);
       res(toWav(chunks,ctx.sampleRate));};
@@ -1384,17 +1392,22 @@ async function wakeListen(){
   if(!vk||pvSub||!wakeOn||vaBusy||$('va').classList.contains('open')||document.hidden)return;
   pvSub=true;
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    const stream=await getMic();
     const ctx=new (window.AudioContext||window.webkitAudioContext)();
     const sr=ctx.sampleRate,f=sr%16000===0?sr/16000:1,rate=sr/f; // 48 kHz → 16 kHz: tres veces menos trabajo para la tablet
-    const rec=new vk.KaldiRecognizer(rate,JSON.stringify(GRAM));
+    const rec=new vk.KaldiRecognizer(rate,JSON.stringify(GRAM)),vad={floor:.01,last:0,on:false,pre:[]};
     const fire=()=>{if(!pvSub)return;wakePause().then(()=>onWake())};
     rec.on('partialresult',m=>{if(heardWake(m.result&&m.result.partial))fire()});
     rec.on('result',m=>{if(heardWake(m.result&&m.result.text))fire()});
     const src=ctx.createMediaStreamSource(stream),pr=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();mute.gain.value=0;
     pr.onaudioprocess=e=>{if(!pvSub)return;const d=e.inputBuffer.getChannelData(0);let o=d;
       if(f>1){o=new Float32Array(Math.floor(d.length/f));for(let i=0,j=0;i<o.length;i++,j+=f){let a=0;for(let k=0;k<f;k++)a+=d[j+k];o[i]=a/f}}else o=d.slice();
-      try{rec.acceptWaveformFloat(o,rate)}catch(_){}};
+      // Solo pasa audio cuando hay voz (más un poquito antes y después): en silencio la tablet descansa y no se atrasa
+      let q=0;for(let i=0;i<o.length;i++)q+=o[i]*o[i];const rms=Math.sqrt(q/o.length),th=Math.max(.004,vad.floor*2.5);
+      if(rms>th)vad.last=performance.now();else vad.floor=vad.floor*.98+rms*.02;
+      const live=performance.now()-vad.last<1200;
+      if(live){if(!vad.on){vad.on=true;vad.pre.forEach(x=>{try{rec.acceptWaveformFloat(x,rate)}catch(_){}})}vad.pre=[];try{rec.acceptWaveformFloat(o,rate)}catch(_){}}
+      else{if(vad.on){vad.on=false;try{rec.acceptWaveformFloat(new Float32Array(Math.round(rate*.3)),rate)}catch(_){}}vad.pre.push(o);if(vad.pre.length>3)vad.pre.shift()}};
     src.connect(pr);pr.connect(mute);mute.connect(ctx.destination);
     if(ctx.state!=='running')ctx.resume().catch(()=>{});
     mic={stream,ctx,rec,src,pr};
@@ -1405,14 +1418,14 @@ async function wakeListen(){
 }
 async function wakePause(){
   pvSub=false;const m=mic;mic=null;
-  if(m){try{m.pr.onaudioprocess=null;m.src.disconnect();m.pr.disconnect()}catch(e){}try{m.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{m.rec.remove()}catch(e){}m.ctx.close().catch(()=>{})}
+  if(m){try{m.pr.onaudioprocess=null;m.src.disconnect();m.pr.disconnect()}catch(e){}try{m.rec.remove()}catch(e){}m.ctx.close().catch(()=>{})}
   wakeSet();
 }
-async function wakeStop(){await wakePause();wakeSet('')}
+async function wakeStop(){await wakePause();releaseMic();wakeSet('')}
 function onWake(){if(vaBusy||$('va').classList.contains('open'))return;assistantVoice('wake')}
 // Vuelve a escuchar cuando el asistente se cierra, y deja de escuchar si la página queda en segundo plano
 setInterval(()=>{if(vk&&!pvSub&&!pvLoading)wakeListen()},1500);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)wakePause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){wakePause();if(!vaBusy)releaseMic()}});
 setTimeout(wakeStart,4000);
 $('sGem').onchange=()=>{gem=$('sGem').value.replace(/\s+/g,'');LS.set('gem',gem);gemStat()};
 
