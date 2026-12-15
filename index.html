@@ -375,7 +375,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 29 · 15 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 30 · 15 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -702,14 +702,20 @@ window.onYouTubeIframeAPIReady=()=>{
     events:{onReady:()=>{ytReady=true;if(pending){const p=pending;pending=null;p()}},onStateChange:e=>{
       // aleatorio: se aplica cuando la lista ya cargó (en la tablet puede tardar)
       if(shufPending&&e&&e.data===1){shufPending=false;try{yt.setShuffle(true);yt.nextVideo()}catch(_){}}
-      // lista: que vuelva a empezar al terminar, como en YouTube Music
       if(e&&e.data===1)errN=0;
-      if(e&&e.data===1&&cur!==-1){try{const pl=yt.getPlaylist();if(pl&&pl.length>1)yt.setLoop(true)}catch(_){}}
       mediaUpdate();clearTimeout(endT);
-      // Al terminar una canción: si es una lista, pasa a la siguiente (la tablet a veces no avanza sola o tarda);
-      // solo se apaga si era una canción suelta
-      if(e&&e.data===0)endT=setTimeout(()=>{if(S()!==0)return;let pl=null;try{pl=yt.getPlaylist()}catch(_){}
-        if(cur!==-1&&pl&&pl.length>1){try{yt.nextVideo()}catch(_){}endT=setTimeout(()=>{if(S()===0)endSession()},15000)}else endSession()},1500)},onError:()=>{errN++;try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}
+      // El panel decide cuál sigue (no el reproductor): en la tablet, al terminar, YouTube a veces
+      // repetía la misma canción o no avanzaba. Al final de la lista vuelve a empezar.
+      let vid='';try{vid=(yt.getVideoData()||{}).video_id||''}catch(_){}
+      if(e&&e.data===0&&cur!==-1){let ix=-1;try{ix=yt.getPlaylistIndex()}catch(_){}
+        endInfo={i:ix,v:vid,t:Date.now(),done:false};
+        endT=setTimeout(()=>{if(S()===0)goNextAfterEnd()},1200);}
+      else if(e&&(e.data===1||e.data===3)&&endInfo&&!endInfo.done&&Date.now()-endInfo.t<6000){
+        if(vid&&vid===endInfo.v)goNextAfterEnd(); // volvió a poner la misma: pasar a la siguiente
+        else endInfo=null;                         // avanzó bien solo
+      }
+      else if(e&&e.data===0)endT=setTimeout(()=>{if(S()===0)endSession()},1500); // canción suelta
+},onError:()=>{errN++;try{if(mixFrom&&Date.now()-playT0<6000){const v=mixFrom;mixFrom=null;yt.loadVideoById(v)}
         else if(errN>6){endSession();toast('Varias canciones seguidas no se pueden poner aquí: YouTube solo las deja sonar en su app')}
         else yt.nextVideo()}catch(e){}}}});
 };
@@ -728,6 +734,15 @@ async function listIds(pl,token){
 }
 // Pone una lista guardada. El panel le pasa al reproductor las canciones una por una (no el enlace de la lista):
 // así arranca más rápido, suenan las listas privadas y cambiar de lista siempre cambia de lista.
+let endInfo=null;
+function goNextAfterEnd(){
+  if(!endInfo||endInfo.done)return;endInfo.done=true;
+  let pl=null;try{pl=yt.getPlaylist()}catch(_){}
+  if(cur===-1||!pl||pl.length<2)return endSession();
+  const ni=((endInfo.i>=0?endInfo.i:0)+1)%pl.length;
+  try{yt.playVideoAt(ni)}catch(_){}
+  clearTimeout(endT);endT=setTimeout(()=>{if(S()===0)endSession()},15000);
+}
 function playList(i){
   const m=music[i],id=m&&parseYT(m.u);if(!id)return toast('El enlace de esta lista no sirve. Mantenla presionada para corregirlo');
   cur=i;mixFrom=null;errN=0;shufPending=false;playT0=Date.now();renderTiles();
@@ -735,7 +750,7 @@ function playList(i){
   const start=ids=>{
     if(cur!==i)return;
     const a=ids.slice();if(shuffle)for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}
-    const go=()=>{try{yt.setShuffle(false)}catch(e){}yt.loadPlaylist(a,0)};
+    const go=()=>{endInfo=null;try{yt.setShuffle(false);yt.setLoop(false)}catch(e){}yt.loadPlaylist(a,0)};
     ytReady?go():(pending=go);checkPlay(i,0);
   };
   if(m.ids&&m.ids.length){
