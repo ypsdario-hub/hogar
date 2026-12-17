@@ -358,6 +358,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2"><button class="pill" id="bConnect">Conectar mi cuenta y traer mis listas</button></div>
   <h3 style="font-size:20px;margin:22px 0 0">Voz</h3>
   <p class="note" id="gemStat"></p>
+  <pre class="note" id="vozHealth" style="white-space:pre-wrap;font:14px/1.7 var(--font);margin:8px 0 0"></pre>
   <label>Clave de Gemini<input type="text" id="sGem" autocomplete="off" spellcheck="false" placeholder="AQ.…"></label>
   <label class="chk"><input type="checkbox" id="sWake"> Escuchar siempre «Pilas Juancho» (sin tocar el micrófono)</label>
   <label>Qué tan fácil se activa<select id="sSens"><option value="baja">Exigente: solo con «Pilas Juancho» completo</option><option value="normal">Normal</option><option value="alta">Fácil: basta con decir «Juancho»</option></select></label>
@@ -380,7 +381,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 35 · 17 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 36 · 17 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -1077,7 +1078,7 @@ function stopT(){clearInterval(tInt);clearInterval(beep);clearTimeout(ringT);bee
 function openSheet(id){$(id).classList.add('open');clearTimeout(idleT)}
 function closeSheets(){if($('shSet').classList.contains('open'))setTimeout(()=>{if(!$('shSet').classList.contains('open'))freeThumbs()},400);document.querySelectorAll('.sheet.open').forEach(s=>s.classList.remove('open'));armIdle()}
 document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheets()}));
-$('bSet').onclick=()=>{gemStat();wakeForm();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sNb').value=cfg.nb;$('sDb').value=cfg.db;brStat();$('sApps').value=cfg.apps;openSheet('shSet');renderThumbs()};
+$('bSet').onclick=()=>{gemStat();healthShow();wakeForm();drStat();$('sKey').value=gkey;$('sCid').value=gcid;ytStat();$('sName').value=cfg.name;$('sInt').value=cfg.int;$('sOri').checked=cfg.ori;$('sTr').value=cfg.tr;$('sIdle').value=cfg.idle;$('sN1').value=cfg.n1;$('sN2').value=cfg.n2;$('sNb').value=cfg.nb;$('sDb').value=cfg.db;brStat();$('sApps').value=cfg.apps;openSheet('shSet');renderThumbs()};
 $('sSave').onclick=()=>{
   cfg.name=$('sName').value.trim();cfg.int=+$('sInt').value||20;cfg.ori=$('sOri').checked;LS.set('ori',cfg.ori);cfg.tr=$('sTr').value;LS.set('tr',cfg.tr);cfg.idle=+$('sIdle').value||45;cfg.n1=+$('sN1').value;cfg.n2=+$('sN2').value;cfg.nb=Math.max(1,Math.min(100,+$('sNb').value||5));LS.set('nb',cfg.nb);cfg.db=Math.max(5,Math.min(100,+$('sDb').value||70));LS.set('db',cfg.db);brNow=null;cfg.apps=$('sApps').value.trim()||DEF_APPS;
   gkey=cleanKey($('sKey').value);gcid=cleanCid($('sCid').value)||DEF_CID;if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gcid))gcid=DEF_CID;LS.set('gkey',gkey);LS.set('gcid',gcid);ytStat();
@@ -1092,6 +1093,23 @@ const GB='https://generativelanguage.googleapis.com/v1beta/models/';
 const BRAIN=['gemini-3.5-flash-lite','gemini-flash-lite-latest','gemini-3.1-flash-lite','gemini-flash-latest'];
 const TTSM=['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts','gemini-3.1-flash-tts-preview','gemini-2.5-flash-preview-tts'];
 const VOICE='Orus'; // voz masculina de Gemini
+/* Estado de la voz: qué funciona, qué falló y cuántas veces se usó hoy */
+const HV={cerebro:null,voz:null,err:'',errT:0};
+function useCount(k){const d=new Date().toDateString();let u=LS.get('vozUso',{});if(u.d!==d)u={d,c:0,v:0,a:0};u[k]=(u[k]||0)+1;LS.set('vozUso',u)}
+function hvSet(k,v,err){HV[k]=v;if(err){HV.err=err;HV.errT=Date.now()}healthShow()}
+function healthShow(){const el=$('vozHealth');if(!el)return;
+  const d=new Date().toDateString(),u=LS.get('vozUso',{}),c=u.d===d?u:{c:0,v:0,a:0};
+  const mk=(ok,t)=>(ok===true?'🟢 ':ok===false?'🔴 ':'⚪ ')+t;
+  const micOk=sharedMic?sharedMic.getAudioTracks().some(t=>t.readyState==='live'):null;
+  const lines=[
+    mk(micOk===null?null:micOk,'Micrófono'+(micOk===null?': se abre cuando lo necesita':micOk?': abierto':': cerrado')),
+    mk(!wakeOn?null:pvSub?true:vk?false:null,'«Pilas Juancho»: '+(!wakeOn?'apagado':pvSub?'escuchando':vk?'en pausa':'preparando')),
+    mk(HV.cerebro,'Cerebro (Gemini): '+(HV.cerebro===true?'funcionando':HV.cerebro===false?'falló la última vez':'sin usar todavía')),
+    mk(HV.voz==='gemini'?true:HV.voz==='android'?null:HV.voz===false?false:null,'Voz: '+(HV.voz==='gemini'?'Gemini':HV.voz==='android'?'Android (respaldo)':HV.voz===false?'no sonó':'sin usar todavía')),
+    'Hoy: '+(c.c||0)+' preguntas · '+(c.v||0)+' respuestas con voz de Gemini · '+(c.a||0)+' con voz de Android'];
+  if(HV.err)lines.push('Último error ('+new Date(HV.errT).toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit'})+'): '+HV.err.slice(0,160));
+  el.textContent=lines.join('\n')}
+setInterval(()=>{if($('shSet').classList.contains('open'))healthShow()},2000);
 function gemStat(){$('gemStat').textContent=gem?'Asistente listo. Toca el micrófono y habla.':'Pega aquí la clave de Gemini para activar el asistente.';$('sGem').value=gem}
 function vaShow(state,txt){const v=$('va');v.classList.add('open');v.classList.remove('listen','think','speak');if(state)v.classList.add(state);if(txt!=null)$('vaState').textContent=txt}
 function vaClose(){clearTimeout(vaT);$('va').classList.remove('open','listen','think','speak');vaSrcs.forEach(x=>{try{x.stop()}catch(e){}});vaSrcs=[];try{vaStop&&vaStop(true)}catch(e){}try{vaAudio&&vaAudio.pause()}catch(e){}try{window.fully&&fully.stopTextToSpeech&&fully.stopTextToSpeech()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}duck(false);vaBusy=false;armIdle()}
@@ -1272,14 +1290,19 @@ async function speak(text){
 }
 // Si la voz de Gemini falla (por ejemplo, se acabó el cupo gratis del día), habla la tablet con su propia voz
 // y no vuelve a intentar con Gemini durante una hora, para no hacerte esperar en cada respuesta
-let ttsOffUntil=LS.get('ttsOff',0);
+let ttsOffUntil=Math.min(LS.get('ttsOff',0),Date.now()+5*60e3);
 async function say(text){
   if(Date.now()>ttsOffUntil){
-    try{await speakStream(text);return}catch(e){}
-    try{await speak(text);return}catch(e){}
-    ttsOffUntil=Date.now()+60*60e3;LS.set('ttsOff',ttsOffUntil);
+    try{await speakStream(text);useCount('v');hvSet('voz','gemini');return}catch(e){}
+    try{await speak(text);useCount('v');hvSet('voz','gemini');return}catch(e){
+      const m=String(e&&e.message||e),cupo=/quota|exhaust|429|limit/i.test(m);
+      // sin cupo: una hora con la voz de Android; otro fallo (internet, demora): reintenta en 5 minutos
+      ttsOffUntil=Date.now()+(cupo?60:5)*60e3;LS.set('ttsOff',ttsOffUntil);
+      HV.err='Voz de Gemini: '+(cupo?'se acabó el cupo (revisa la facturación)':m);HV.errT=Date.now();
+    }
   }
-  if(!await speakLocal(text))$('vaState').textContent='(No pude generar la voz)';
+  if(await speakLocal(text)){useCount('a');hvSet('voz','android')}
+  else{hvSet('voz',false,'Ninguna voz sonó: revisa el motor de voz de Android');$('vaState').textContent='(No pude generar la voz)'}
 }
 async function speakLocal(text){
   // 1) La voz de Android a través de Fully (la más confiable en la tablet)
@@ -1311,7 +1334,7 @@ async function assistantVoice(how){
   duck(true);vaShow('listen',how==='follow'?'¿Algo más?':'Te escucho…');
   if(how==='wake'){chime();await new Promise(r=>setTimeout(r,150))}
   let wav;
-  try{wav=await record(how==='follow'?5000:7000)}catch(e){vaShow('','No tengo acceso al micrófono');$('vaAns').textContent='Revisa el permiso de micrófono en Fully.';duck(false);vaBusy=false;if(how)vaT=setTimeout(vaClose,6000);return}
+  try{wav=await record(how==='follow'?5000:7000)}catch(e){hvSet('cerebro',HV.cerebro,'Micrófono: Android no lo dejó usar');vaShow('','No tengo acceso al micrófono');$('vaAns').textContent='Revisa el permiso de micrófono en Fully.';duck(false);vaBusy=false;if(how)vaT=setTimeout(vaClose,6000);return}
   if(!$('va').classList.contains('open')){vaBusy=false;return}
   if(!wav){
     if(how==='follow'){vaBusy=false;vaClose();return} // nadie siguió hablando: se cierra en silencio
@@ -1319,7 +1342,7 @@ async function assistantVoice(how){
   earcon();vaShow('think','Pensando…');
   try{
     const body={systemInstruction:{parts:[{text:SYS()}]},contents:[...hist,{role:'user',parts:[{inlineData:{mimeType:'audio/wav',data:wav}}]}],tools:TOOLS,toolConfig:{functionCallingConfig:{mode:'ANY'}}};
-    const {j}=await gcall(BRAIN,'brainM',brainOK,body);
+    const {j}=await gcall(BRAIN,'brainM',brainOK,body);useCount('c');hvSet('cerebro',true);
     const calls=(j.candidates[0].content.parts||[]).filter(p=>p.functionCall).map(p=>p.functionCall);
     const r=calls.find(c=>c.name==='responder')||{args:{}};
     let heard=r.args.escuche||'',ans=r.args.respuesta||'';
@@ -1342,6 +1365,7 @@ async function assistantVoice(how){
     duck(false);vaShow('',' ');
     vaT=setTimeout(()=>{if($('va').classList.contains('open')&&!$('va').classList.contains('listen'))vaClose()},3500);
   }catch(e){
+    hvSet('cerebro',false,'Cerebro: '+String(e.message||e));
     vaShow('','Algo falló');$('vaAns').textContent=/quota|exhaust|429|demand/i.test(e.message)?'Gemini está ocupado en este momento. Inténtalo en un minuto.':'No pude conectarme con Gemini: '+String(e.message).slice(0,120);
     duck(false);
     if(how)vaT=setTimeout(()=>{if(!vaBusy)vaClose()},8000);
