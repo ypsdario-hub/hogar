@@ -380,7 +380,7 @@ textarea{min-height:130px;font-size:14px}
   <div class="row2" style="margin-top:6px"><button class="pill ghost" id="bBr">Probar brillo de noche (5 s)</button></div>
   <label>Accesos, uno por línea: Nombre | paquete Android | enlace<textarea id="sApps"></textarea></label>
   <div class="row2"><button class="pill" id="sSave">Guardar</button><button class="pill ghost" data-close>Cerrar</button></div>
-  <p class="note" style="margin-top:18px">Versión del panel: 34 · 15 dic 2026</p>
+  <p class="note" style="margin-top:18px">Versión del panel: 35 · 17 dic 2026</p>
 </div></div>
 
 <!-- ===== Asistente de voz ===== -->
@@ -1094,7 +1094,7 @@ const TTSM=['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts','gemini-3.1-flash
 const VOICE='Orus'; // voz masculina de Gemini
 function gemStat(){$('gemStat').textContent=gem?'Asistente listo. Toca el micrófono y habla.':'Pega aquí la clave de Gemini para activar el asistente.';$('sGem').value=gem}
 function vaShow(state,txt){const v=$('va');v.classList.add('open');v.classList.remove('listen','think','speak');if(state)v.classList.add(state);if(txt!=null)$('vaState').textContent=txt}
-function vaClose(){clearTimeout(vaT);$('va').classList.remove('open','listen','think','speak');vaSrcs.forEach(x=>{try{x.stop()}catch(e){}});vaSrcs=[];try{vaStop&&vaStop(true)}catch(e){}try{vaAudio&&vaAudio.pause()}catch(e){}duck(false);vaBusy=false;armIdle()}
+function vaClose(){clearTimeout(vaT);$('va').classList.remove('open','listen','think','speak');vaSrcs.forEach(x=>{try{x.stop()}catch(e){}});vaSrcs=[];try{vaStop&&vaStop(true)}catch(e){}try{vaAudio&&vaAudio.pause()}catch(e){}try{window.fully&&fully.stopTextToSpeech&&fully.stopTextToSpeech()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}duck(false);vaBusy=false;armIdle()}
 $('vaX').onclick=vaClose;
 let duckV=null;
 function duck(on){try{if(!yt||S()!==1&&duckV==null)return;if(on){if(duckV==null){duckV=yt.getVolume();yt.setVolume(Math.min(duckV,12))}}else if(duckV!=null){yt.setVolume(duckV);duckV=null}}catch(e){}}
@@ -1185,7 +1185,7 @@ Para música: si mencionan una de las listas guardadas, usa poner_lista; si pide
 Para preguntas generales responde con lo que sabes. Si piden información en tiempo real que no tienes (noticias, resultados deportivos), dilo con honestidad. Si el audio no se entiende, pide amablemente que lo repita.
 ${context()}`;
 const TOOLS=[{functionDeclarations:[
- {name:'responder',description:'Lo que escuchaste del usuario y tu respuesta hablada.',parameters:{type:'OBJECT',properties:{escuche:{type:'STRING',description:'Transcripción de lo que dijo el usuario'},respuesta:{type:'STRING',description:'Respuesta breve que se dirá en voz alta'}},required:['escuche','respuesta']}},
+ {name:'responder',description:'Lo que escuchaste del usuario y tu respuesta hablada.',parameters:{type:'OBJECT',properties:{escuche:{type:'STRING',description:'Transcripción de lo que dijo el usuario'},respuesta:{type:'STRING',description:'Respuesta breve que se dirá en voz alta'},para_mi:{type:'BOOLEAN',description:'true solo si una persona le habló claramente al asistente con una petición o pregunta. false si es ruido, televisión, radio, música o una conversación entre otras personas'}},required:['escuche','respuesta','para_mi']}},
  {name:'poner_musica',description:'Busca en YouTube y reproduce música: artista, canción, álbum, género o ambiente.',parameters:{type:'OBJECT',properties:{busqueda:{type:'STRING'}},required:['busqueda']}},
  {name:'poner_lista',description:'Reproduce una de las listas de música guardadas del usuario.',parameters:{type:'OBJECT',properties:{nombre:{type:'STRING'}},required:['nombre']}},
  {name:'musica',description:'Controla la música que suena.',parameters:{type:'OBJECT',properties:{accion:{type:'STRING',enum:['pausar','reanudar','siguiente','anterior','detener','subir_volumen','bajar_volumen']}},required:['accion']}},
@@ -1270,6 +1270,35 @@ async function speak(text){
   await new Promise(r=>{vaAudio.onended=r;vaAudio.onerror=r;vaAudio.play().catch(r)});
   URL.revokeObjectURL(url);
 }
+// Si la voz de Gemini falla (por ejemplo, se acabó el cupo gratis del día), habla la tablet con su propia voz
+// y no vuelve a intentar con Gemini durante una hora, para no hacerte esperar en cada respuesta
+let ttsOffUntil=LS.get('ttsOff',0);
+async function say(text){
+  if(Date.now()>ttsOffUntil){
+    try{await speakStream(text);return}catch(e){}
+    try{await speak(text);return}catch(e){}
+    ttsOffUntil=Date.now()+60*60e3;LS.set('ttsOff',ttsOffUntil);
+  }
+  if(!await speakLocal(text))$('vaState').textContent='(No pude generar la voz)';
+}
+async function speakLocal(text){
+  // 1) La voz de Android a través de Fully (la más confiable en la tablet)
+  try{if(window.fully&&typeof fully.textToSpeech==='function'){
+    fully.textToSpeech(text,'es-CO');
+    // Fully no avisa cuándo termina: se calcula por lo largo del texto
+    await new Promise(r=>{const t=setTimeout(r,1200+text.length*75);vaStop=()=>{clearTimeout(t);try{fully.stopTextToSpeech()}catch(_){}r()}});
+    vaStop=null;return true}}catch(e){}
+  // 2) La voz del navegador
+  try{if('speechSynthesis' in window){
+    let v=speechSynthesis.getVoices();if(!v.length){await new Promise(r=>{speechSynthesis.onvoiceschanged=r;setTimeout(r,1500)});v=speechSynthesis.getVoices()}
+    const es=v.filter(x=>/^es/i.test(x.lang));if(!es.length&&v.length)return false;
+    const u=new SpeechSynthesisUtterance(text);u.lang='es-CO';
+    u.voice=es.find(x=>/male|hombre|masc/i.test(x.name)&&!/female/i.test(x.name))||es.find(x=>/CO|419|US|MX/.test(x.lang))||es[0]||null;
+    let started=false;
+    await new Promise(r=>{u.onstart=()=>{started=true};u.onend=r;u.onerror=r;vaStop=()=>{speechSynthesis.cancel();r()};speechSynthesis.cancel();speechSynthesis.speak(u);setTimeout(()=>{if(!started)r()},3000);setTimeout(r,2000+text.length*120)});
+    vaStop=null;return started}}catch(e){}
+  return false;
+}
 // how: undefined = botón · 'wake' = dijeron «Pilas Juancho» · 'follow' = sigue la conversación
 let vaT=null,turns=0;
 async function assistantVoice(how){
@@ -1295,6 +1324,8 @@ async function assistantVoice(how){
     const r=calls.find(c=>c.name==='responder')||{args:{}};
     let heard=r.args.escuche||'',ans=r.args.respuesta||'';
     if(!$('va').classList.contains('open')){vaBusy=false;return}
+    // Se activó solo (TV, ruido, otra conversación): no responde nada y vuelve a escuchar
+    if(how&&r.args.para_mi===false&&!calls.some(c=>c.name!=='responder')){vaBusy=false;vaClose();return}
     $('vaYou').textContent=heard?'“'+heard+'”':'';
     const acts=calls.filter(c=>c.name!=='responder');let problem=false;
     for(const c of acts){const n=await act(c);if(n){ans=n;problem=true}}
@@ -1304,7 +1335,7 @@ async function assistantVoice(how){
     // Acciones (volumen, música, temporizador…): se aplican ya, con un tonito y el texto en pantalla, sin esperar a generar la voz
     if(acts.length&&!problem){duck(false);okTone();vaShow('','Listo');vaBusy=false;vaT=setTimeout(()=>{if(!vaBusy)vaClose()},2200);return}
     vaShow('speak','');
-    try{await speakStream(ans)}catch(e){try{await speak(ans)}catch(e2){$('vaState').textContent='(No pude generar la voz)'}}
+    await say(ans);
     if(!$('va').classList.contains('open')){vaBusy=false;return}
     // Conversación continua: solo si fue charla (sin poner música ni otras acciones) y con un tope de turnos
     if(wFollow&&!acts.length&&heard&&turns<3){turns++;vaBusy=false;return assistantVoice('follow')}
@@ -1391,6 +1422,15 @@ function heardWake(t){
   // Normal: «Juancho» después de haber oído «pilas», o en una frase corta
   return Date.now()-lastPilas<3000||t.trim().split(' ').length<=3;
 }
+function heardShow(t){t=String(t||'').replace(/\[unk\]/g,' ').replace(/\s+/g,' ').trim();
+  if(t&&Date.now()-hearT>300){hearT=Date.now();lastHeard=t;if($('shSet').classList.contains('open'))wakeSet('Escuchando… oí: «'+t+'»')}}
+// Exigente: «pilas» y «juancho» seguidos, al terminar la frase, y el reconocedor seguro de ambas palabras
+function strictWake(R){
+  heardShow(R.text);const w=Array.isArray(R.result)?R.result:[];
+  for(let i=0;i+1<w.length;i++)if(w[i].word==='pilas'&&w[i+1].word==='juancho'&&(w[i].conf??1)>=.8&&(w[i+1].conf??1)>=.8)return true;
+  // sin datos de seguridad: al menos la frase exacta
+  return !w.length&&/(^| )pilas juancho( |$)/.test(String(R.text||''));
+}
 async function wakeListen(){
   if(!vk||pvSub||!wakeOn||vaBusy||$('va').classList.contains('open')||document.hidden)return;
   pvSub=true;
@@ -1400,8 +1440,9 @@ async function wakeListen(){
     const sr=ctx.sampleRate,f=sr%16000===0?sr/16000:1,rate=sr/f; // 48 kHz → 16 kHz: tres veces menos trabajo para la tablet
     const rec=new vk.KaldiRecognizer(rate,JSON.stringify(GRAM)),vad={floor:.01,last:0,on:false,pre:[]};
     const fire=()=>{if(!pvSub)return;wakePause().then(()=>onWake())};
-    rec.on('partialresult',m=>{if(heardWake(m.result&&m.result.partial))fire()});
-    rec.on('result',m=>{if(heardWake(m.result&&m.result.text))fire()});
+    try{rec.setWords(true)}catch(_){}
+    rec.on('partialresult',m=>{const t=m.result&&m.result.partial;if(wMode==='baja'){heardShow(t);return}if(heardWake(t))fire()});
+    rec.on('result',m=>{const R=m.result||{};if(wMode==='baja'?strictWake(R):heardWake(R.text))fire()});
     const src=ctx.createMediaStreamSource(stream),pr=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();mute.gain.value=0;
     pr.onaudioprocess=e=>{if(!pvSub)return;const d=e.inputBuffer.getChannelData(0);let o=d;
       if(f>1){o=new Float32Array(Math.floor(d.length/f));for(let i=0,j=0;i<o.length;i++,j+=f){let a=0;for(let k=0;k<f;k++)a+=d[j+k];o[i]=a/f}}else o=d.slice();
